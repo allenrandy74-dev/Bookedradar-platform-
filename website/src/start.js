@@ -16,6 +16,17 @@
   let receiptUncertain = false;
   let started = false;
   const REQUEST_TIMEOUT_MS = 20000;
+  const submitLabel = submit.textContent;
+  let rejectedBody;
+  // Only these field errors are returned before the server reserves a request.
+  // A generic failure (even another 400) cannot prove that no write occurred.
+  const corrections = new Map([
+    ["name_business_required", ["name", "Enter your name and business name."]],
+    ["invalid_email", ["email", "Check your email address and try again."]],
+    ["email_required_for_email_followup", ["email", "Enter your email address."]],
+    ["invalid_phone", ["phone", "Check your phone number or choose email only."]],
+    ["phone_required_for_phone_followup", ["phone", "Enter a phone number or choose email only."]],
+  ]);
 
   function metric(event) {
     try {
@@ -37,8 +48,11 @@
             signal: controller.signal,
           });
           const result = await response.json();
-          if (!response.ok || !result.ok) throw new Error("submission_not_confirmed");
-          return result;
+          if (response.status === 400 && result?.ok === false && corrections.has(result.error)) {
+            return { correction: corrections.get(result.error) };
+          }
+          if (!response.ok || result?.ok !== true) throw new Error("submission_not_confirmed");
+          return { result };
         })(),
         new Promise((_, reject) => {
           timer = setTimeout(() => {
@@ -75,15 +89,25 @@
     event.preventDefault();
     if (sending || receiptUncertain || !form.reportValidity()) return;
     markStarted();
-    sending = true;
-    submit.disabled = true;
-    submit.textContent = "Sending your request…";
-    status.textContent = "";
     const body = Object.fromEntries(new FormData(form).entries());
     body.source = source;
     body.variant = variant;
+    const serialized = JSON.stringify(body);
+    if (serialized === rejectedBody) return;
+    sending = true;
+    submit.disabled = true;
+    submit.textContent = "Sending your request…";
     try {
-      const result = await sendRequest(body);
+      status.textContent = "";
+      const { result, correction } = await sendRequest(body);
+      if (correction) {
+        rejectedBody = serialized;
+        const [field, message] = correction;
+        status.textContent = message;
+        const input = form.elements[field === "name" && body.name.trim() ? "business" : field];
+        (input.disabled ? preference : input).focus();
+        return;
+      }
       success.querySelector("h2").textContent = result.duplicate ? "A request is already recorded." : "Request received.";
       confirmation.textContent = result.duplicate
         ? "A request using these contact details has already been submitted. Email randy@bookedradar.com to confirm its status or change your contact preference."
@@ -99,7 +123,7 @@
     } finally {
       sending = false;
       submit.disabled = receiptUncertain;
-      submit.textContent = receiptUncertain ? "Contact us to confirm" : "Request my pilot";
+      submit.textContent = receiptUncertain ? "Contact us to confirm" : submitLabel;
     }
   });
 })();

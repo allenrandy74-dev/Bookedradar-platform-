@@ -14,7 +14,7 @@ const requiredAssets = [
 ];
 const inputs = [
   ...requiredAssets,
-  'website/src/demo-chat.js', 'website/src/demo-chat.html',
+  'website/src/demo-chat.js', 'website/src/demo-chat.html', 'website/src/start.html', 'website/src/start.js',
   'public/owner-brief.html', 'public/radarproof-dashboard.html',
   'server.js', 'startup.mjs', 'src', 'test', 'scripts', 'config', 'db', 'package.json', 'package-lock.json',
   'qa/reporting-browser', '.github/workflows/reporting-browser-qa.yml'

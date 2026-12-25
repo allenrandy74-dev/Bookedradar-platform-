@@ -325,7 +325,7 @@ function setupFlow() {
     if (!byId('submit-request').disabled) pending = Object.fromEntries(new FormData(pilot));
   }, true);
   new MutationObserver(() => {
-    if (!byId('success').hidden && pending && !received) {
+    if (!byId('success').hidden && byId('success').dataset.receipt === 'new' && pending && !received) {
       received = pending;
       byId('offer-setup').hidden = open.hidden = false;
     }

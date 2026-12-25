@@ -5,6 +5,8 @@ import { normalizeProofPilotInquiry, proofPilotLead } from '../../../src/proof-p
 import { publicAssets, signupPath, sourceContentType } from './public-network-policy.mjs';
 
 const origin = 'http://127.0.0.1:41525';
+const adEntry = '?utm_source=google&utm_medium=cpc&utm_campaign=us_search_pilot&variant=hvac&trade=hvac&gclid=synthetic';
+const unknownEntry = '?utm_source=google&utm_medium=cpc&utm_campaign=us_search_pilot&variant=other%40example.invalid';
 const demoPath = '/api/v1/public/sales-demo';
 const name = 'Synthetic Visitor', business = 'Synthetic QA', email = 'visitor@example.invalid';
 const transfer = '+12025550101', callback = '+12025550100';
@@ -20,7 +22,8 @@ const test = base.extend({
     await context.route('**/*', async route => {
       const req = route.request();
       const target = req.url().slice(origin.length);
-      const path = ['/dashboard/signup.html?trade=roofing', '/dashboard/signup.html?trade=hvac'].includes(target)
+      const path = ['/dashboard/signup.html?trade=roofing', '/dashboard/signup.html?trade=hvac',
+        '/dashboard/signup.html' + adEntry, '/dashboard/signup.html' + unknownEntry].includes(target)
         ? '/dashboard/signup.html' : target;
       if (req.url().startsWith(origin + '/')) {
         if (req.method() === 'GET' && path === '/favicon.ico') return route.fulfill({ status: 204 });
@@ -43,6 +46,22 @@ const test = base.extend({
     const journey = {
       posts,
       respond(path = signupPath, json = { ok: true }, status = 200) { replies.push({ path, json, status }); },
+      async openBranded() {
+        // Keep the separately hosted website's API and metrics inside this fixture.
+        await page.addInitScript(path => {
+          const api = 'https://bookedradar-platform.onrender.com/api/v1/public';
+          const request = window.fetch.bind(window);
+          navigator.sendBeacon = url => url === api + '/growth-event';
+          window.fetch = (url, options) => request(url === api + '/proof-pilot' ? path : url, options);
+        }, signupPath);
+        for (const asset of ['start.html', 'start.js']) {
+          const body = await readFile(new URL('../../../website/src/' + asset, import.meta.url));
+          await page.route(origin + '/' + asset, route => route.fulfill({ contentType: sourceContentType(asset), body }));
+        }
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto(origin + '/start.html');
+        await expect(page.locator('#pilot-request')).toBeVisible();
+      },
       async open(width, suffix = '') {
         await page.setViewportSize({ width, height: 844 });
         await page.goto(origin + '/dashboard/signup.html' + suffix);
@@ -107,6 +126,66 @@ async function review(page, form) {
   await expect(page.locator('#setup-review h3')).toBeFocused();
   await expect(page.locator('#setup-summary')).toContainText(transfer);
   await expect(page.locator('#setup-review')).toContainText('doesn’t activate service');
+}
+
+for (const entry of ['dashboard', 'branded']) {
+  test(entry + ' accepts corrected details only after a known field rejection', async ({ page, journey }) => {
+    if (entry === 'branded') await journey.openBranded();
+    else await journey.open(390, '#pilot');
+    const form = page.locator('#pilot-request');
+    const submit = form.locator('#submit-request');
+    const address = form.locator('[name=email]');
+    const owner = form.locator('[name=name]');
+    await owner.fill('   ');
+    await form.locator('[name=business]').fill(business);
+    await address.fill('visitor@example');
+    await submit.click();
+    await expect(owner).toBeFocused();
+    await owner.fill(name);
+    await submit.click();
+    await expect(address).toBeFocused();
+    await address.fill(email);
+    await form.locator('#contact-preference').selectOption('phone');
+    await form.locator('#phone').fill('bad phone');
+    await submit.click();
+    await expect(form.locator('#phone')).toBeFocused();
+    expect(journey.posts).toHaveLength(0);
+
+    await form.locator('#phone').fill(callback);
+    journey.respond(signupPath, { ok: false, error: 'invalid_phone' }, 400);
+    await submit.click();
+    await expect(form.locator('#status')).toContainText('phone number');
+    await expect(form.locator('#phone')).toBeFocused();
+    await expect(submit).toBeEnabled();
+    await expect(address).toHaveValue(email);
+    await expect(page.locator('#success')).toBeHidden();
+    await submit.click();
+    expect(journey.posts).toHaveLength(1);
+    await form.locator('#contact-preference').selectOption('email');
+    journey.respond();
+    await submit.click();
+    await expect(page.locator('#success')).toBeFocused();
+    expect(journey.posts).toHaveLength(2);
+    expect(journey.posts[1]).not.toHaveProperty('phone');
+    await expect(page.locator('#confirmation')).toContainText('no sales call');
+  });
+
+  test(entry + ' keeps an unknown 400 locked even after contact edits', async ({ page, journey }) => {
+    if (entry === 'branded') await journey.openBranded();
+    else await journey.open(390, '#pilot');
+    const form = page.locator('#pilot-request');
+    await form.locator('[name=name]').fill(name);
+    await form.locator('[name=business]').fill(business);
+    await form.locator('[name=email]').fill(email);
+    journey.respond(signupPath, { ok: false, error: 'unexpected_response' }, 400);
+    await form.locator('#submit-request').click();
+    await expect(form.locator('#submit-request')).toBeDisabled();
+    await expect(form.locator('#status')).toContainText('may have been received');
+    await form.locator('[name=email]').fill('changed@example.invalid');
+    await form.evaluate(el => el.requestSubmit());
+    expect(journey.posts).toHaveLength(1);
+    await expect(page.locator('#success')).toBeHidden();
+  });
 }
 
 test('the callback summary and phone guide follow the selected case before playback', async ({ page, journey }) => {
@@ -307,4 +386,40 @@ test('a rejected setup can be corrected to email only and a duplicate is clearly
   const parsed = normalizeProofPilotInquiry(journey.posts[2]);
   expect(parsed.ok).toBe(true);
   expect(proofPilotLead(parsed.inquiry).callback_number).toBe('');
+});
+
+test('only a confirmed new pilot records one event with safe campaign labels', async ({ page, journey }) => {
+  await journey.open(390, adEntry);
+  await expect(page.locator('#trade')).toHaveValue('HVAC');
+  await expect(page.locator('#how')).toContainText('no evaluation or provider fees');
+  expect(await page.evaluate(() => window.dataLayer)).toBeUndefined();
+  await pilot(page, journey);
+  const attribution = { source: 'google_search', variant: 'hvac' };
+  expect(journey.posts[0]).toMatchObject(attribution);
+  expect(JSON.stringify(journey.posts[0])).not.toContain('gclid');
+  await page.locator('#pilot-request').evaluate(f => f.requestSubmit());
+  expect(journey.posts).toHaveLength(1);
+  expect(await page.evaluate(() => window.dataLayer)).toEqual([{ event: 'br_pilot_request', ...attribution }]);
+});
+
+test('unknown tracking labels are discarded even when a tag manager fails', async ({ page, journey }) => {
+  await journey.open(390, unknownEntry);
+  await page.evaluate(() => { window.dataLayer = { push() { throw new Error('Synthetic tag failure'); } }; });
+  await pilot(page, journey);
+  expect(journey.posts[0]).not.toHaveProperty('variant');
+  expect(journey.posts[0]).not.toHaveProperty('source');
+  await expect(page.locator('#success h2')).toHaveText('Request received.');
+});
+
+test('a duplicate pilot does not start setup or signal a new request', async ({ page, journey }) => {
+  await journey.open(390, adEntry);
+  const form = page.locator('#pilot-request');
+  await form.locator('[name=name]').fill(name);
+  await form.locator('[name=business]').fill(business);
+  await form.locator('[name=email]').fill(email);
+  journey.respond(signupPath, { ok: true, duplicate: true });
+  await form.locator('#submit-request').click();
+  await expect(page.locator('#success h2')).toHaveText('A request is already recorded.');
+  await expect(page.locator('#setup-open')).toBeHidden();
+  expect(await page.evaluate(() => window.dataLayer)).toBeUndefined();
 });

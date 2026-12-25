@@ -4,13 +4,15 @@ import fs from "node:fs/promises";
 import vm from "node:vm";
 
 const script = await fs.readFile(new URL("../public/pilot-signup.js", import.meta.url), "utf8");
-function page(response = async () => Response.json({ ok: true }), timers = { setTimeout, clearTimeout }) {
+function page(response = async () => Response.json({ ok: true }), timers = { setTimeout, clearTimeout }, search = "") {
+  const window = { dataLayer: [] };
   const fields = new Map();
   for (const id of ["pilot-request", "contact-preference", "phone-field", "phone", "submit-request", "status", "success", "confirmation"]) {
     fields.set(id, { value: "", hidden: false, disabled: false, required: false, textContent: "", listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; }, focus() { this.focused = true; } });
   }
   fields.get("contact-preference").value = "email";
   fields.get("success").hidden = true;
+  fields.get("success").dataset = {};
   const heading = { textContent: "Request received." };
   fields.get("success").querySelector = () => heading;
   fields.get("pilot-request").reportValidity = () => true;
@@ -22,8 +24,8 @@ function page(response = async () => Response.json({ ok: true }), timers = { set
       return Object.entries(data);
     }
   }
-  vm.runInNewContext(script, { AbortController, ...timers, document: { getElementById: id => fields.get(id) }, FormData, fetch: async (_url, options) => { requests.push(JSON.parse(options.body)); return response(options); } });
-  return { fields, heading, requests, choose(value) { fields.get("contact-preference").value = value; fields.get("contact-preference").listeners.change(); }, submit() { return fields.get("pilot-request").listeners.submit({ preventDefault() {} }); } };
+  vm.runInNewContext(script, { window, location: { search }, URLSearchParams, AbortController, ...timers, document: { getElementById: id => fields.get(id) }, FormData, fetch: async (_url, options) => { requests.push(JSON.parse(options.body)); return response(options); } });
+  return { fields, heading, requests, events: window.dataLayer, choose(value) { fields.get("contact-preference").value = value; fields.get("contact-preference").listeners.change(); }, submit() { return fields.get("pilot-request").listeners.submit({ preventDefault() {} }); } };
 }
 
 test("online signup submits email-only without a hidden phone and focuses confirmation", async () => {
@@ -63,12 +65,14 @@ test("an unconfirmed submission keeps the form and pauses resubmission for recon
   assert.equal(p.fields.get("success").hidden, true);
   assert.equal(p.fields.get("pilot-request").hidden, false);
   assert.equal(p.fields.get("submit-request").disabled, true);
+  assert.equal(p.events.length, 0);
   assert.match(p.fields.get("status").textContent, /details are still here/);
 });
 
 test("duplicate submission does not claim a changed contact preference was saved", async () => {
   const p = page(async () => Response.json({ ok: true, duplicate: true }));
   await p.submit();
+  assert.equal(p.events.length, 0);
   assert.match(p.heading.textContent, /already recorded/);
   assert.match(p.fields.get("confirmation").textContent, /confirm its status/);
   assert.doesNotMatch(p.fields.get("confirmation").textContent, /You chose/);
@@ -185,4 +189,18 @@ test("late rejection after timeout preserves reconciliation hold and cannot trig
   assert.equal(p.fields.get("status").textContent, message);
   assert.equal(p.fields.get("submit-request").disabled, true);
   assert.equal(p.fields.get("success").hidden, true);
+});
+
+test("search campaign groups carry fixed attribution exactly once without contact or click data", async () => {
+  for (const variant of ["hvac", "plumbing", "electrical", "roofing", "home_services", "after_hours", "overflow", "missed_calls"]) {
+    const query = "?utm_source=google&utm_medium=cpc&utm_campaign=us_search_pilot&variant=" + variant + "&gclid=synthetic";
+    const p = page(undefined, undefined, query);
+    await p.submit();
+    await p.submit();
+    assert.equal(p.requests.length, 1);
+    assert.equal(p.requests[0].variant, variant);
+    assert.equal(p.requests[0].source, "google_search");
+    assert.equal(p.events.length, 1);
+    assert.deepEqual({ ...p.events[0] }, { event: "br_pilot_request", source: "google_search", variant });
+  }
 });

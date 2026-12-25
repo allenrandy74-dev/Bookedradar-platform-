@@ -9,6 +9,43 @@ const confirmation = document.getElementById("confirmation");
 let sending = false;
 let receiptUncertain = false;
 const REQUEST_TIMEOUT_MS = 20000;
+const submitLabel = submit.textContent;
+let rejectedBody;
+let received = false;
+
+// Accept only campaign labels we issue. Never pass search queries, click IDs or
+// arbitrary URL parameters to the CRM or to a tag manager.
+function campaignAttribution() {
+  const params = new URLSearchParams(location.search);
+  const variant = params.get("variant");
+  if (params.get("utm_source") !== "google" || params.get("utm_medium") !== "cpc" ||
+      params.get("utm_campaign") !== "us_search_pilot" ||
+      !["hvac", "plumbing", "electrical", "roofing", "home_services", "after_hours", "overflow", "missed_calls"].includes(variant)) {
+    return {};
+  }
+  return { source: "google_search", variant };
+}
+
+// A future consent-aware tag can listen for this local event. No ad library,
+// cookie, external request or contact fields are needed to confirm a receipt.
+function recordNewRequest(attribution) {
+  try {
+    window.dataLayer ??= [];
+    window.dataLayer.push({ event: "br_pilot_request", ...attribution });
+  } catch {
+    // A broken tag must never change the submission outcome.
+  }
+}
+
+// Only these field errors are returned before the server reserves a request.
+// A generic failure (even another 400) cannot prove that no write occurred.
+const corrections = new Map([
+  ["name_business_required", ["name", "Enter your name and business name."]],
+  ["invalid_email", ["email", "Check your email address and try again."]],
+  ["email_required_for_email_followup", ["email", "Enter your email address."]],
+  ["invalid_phone", ["phone", "Check your phone number or choose email only."]],
+  ["phone_required_for_phone_followup", ["phone", "Enter a phone number or choose email only."]],
+]);
 
 // A timeout only means receipt is unknown. It does not undo a server-side write.
 async function sendRequest(body) {
@@ -24,8 +61,11 @@ async function sendRequest(body) {
           signal: controller.signal,
         });
         const result = await response.json();
-        if (!response.ok || !result.ok) throw new Error("submission_not_confirmed");
-        return result;
+        if (response.status === 400 && result?.ok === false && corrections.has(result.error)) {
+          return { correction: corrections.get(result.error) };
+        }
+        if (!response.ok || result?.ok !== true) throw new Error("submission_not_confirmed");
+        return { result };
       })(),
       new Promise((_, reject) => {
         timer = setTimeout(() => {
@@ -52,14 +92,27 @@ form.hidden = false;
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (sending || receiptUncertain || !form.reportValidity()) return;
+  if (received || sending || receiptUncertain || !form.reportValidity()) return;
+  const attribution = campaignAttribution();
+  const body = { ...Object.fromEntries(new FormData(form).entries()), ...attribution };
+  const serialized = JSON.stringify(body);
+  if (serialized === rejectedBody) return;
   sending = true;
   submit.disabled = true;
   submit.textContent = "Sending your request…";
-  status.textContent = "";
-  const body = Object.fromEntries(new FormData(form).entries());
   try {
-    const result = await sendRequest(body);
+    status.textContent = "";
+    const { result, correction } = await sendRequest(body);
+    if (correction) {
+      rejectedBody = serialized;
+      const [field, message] = correction;
+      status.textContent = message;
+      const input = form.elements[field === "name" && body.name.trim() ? "business" : field];
+      (input.disabled ? preference : input).focus();
+      return;
+    }
+    received = true;
+    success.dataset.receipt = result.duplicate ? "duplicate" : "new";
     success.querySelector("h2").textContent = result.duplicate ? "A request is already recorded." : "Request received.";
     confirmation.textContent = result.duplicate
       ? "A request using these contact details has already been submitted. Email randy@bookedradar.com to confirm its status or change your contact preference."
@@ -69,6 +122,7 @@ form.addEventListener("submit", async (event) => {
     form.hidden = true;
     success.hidden = false;
     success.focus();
+    if (!result.duplicate) recordNewRequest(attribution);
   } catch {
     // Never offer another write while receipt of this request is unknown.
     receiptUncertain = true;
@@ -76,6 +130,6 @@ form.addEventListener("submit", async (event) => {
   } finally {
     sending = false;
     submit.disabled = receiptUncertain;
-    submit.textContent = receiptUncertain ? "Contact us to confirm" : "Request my pilot";
+    submit.textContent = receiptUncertain ? "Contact us to confirm" : submitLabel;
   }
 });
