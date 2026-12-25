@@ -30,19 +30,20 @@ async function fixture(t, create, enabled = true) {
   return { sent, post };
 }
 
-test('each trade uses its published inbound demo line and two anonymous practice prompts', async () => {
+test('each trade uses its published inbound demo line, business greeting and two anonymous practice prompts', async () => {
   const published = await readFile(new URL('../public/sales-demos.html', import.meta.url), 'utf8');
   const prompts = new Set();
   for (const trade of demoTrades) {
     const slug = trade === 'Other' ? 'home-services' : trade.toLowerCase();
     const path = new URL('../config/tenants/demo-' + slug + '.json', import.meta.url);
-    const { integrations } = JSON.parse(await readFile(path, 'utf8'));
+    const { integrations, businessName } = JSON.parse(await readFile(path, 'utf8'));
     const { number, display } = demoLine(trade);
     assert.ok(integrations.phone.inboundNumbers.includes(number));
     assert.ok(published.includes('href="tel:' + number + '"'));
     assert.match(display, /^\(409\) \d{3}-\d{4}$/);
     assert.equal('+1' + display.replace(/\D/g, ''), number);
     for (const scenario of [0, 1]) {
+      assert.equal(demoCall(trade, '   ', scenario).turns[0].text, 'Thanks for calling ' + businessName + '. How can I help?');
       const line = demoLine(trade, scenario);
       assert.equal(line.number, number);
       assert.ok(line.prompt.length > 0 && line.prompt.length <= 100);
@@ -56,6 +57,13 @@ test('each trade uses its published inbound demo line and two anonymous practice
   }
 });
 
+test('the signup page discloses the AI demo and shows its default greeting before scripts load', async () => {
+  const page = await readFile(new URL('../public/signup.html', import.meta.url), 'utf8');
+  assert.match(page, /AI receptionist demo/);
+  assert.ok(page.includes('<p id="spoken">' + demoCall('HVAC').turns[0].text + '</p>'));
+  assert.equal(demoCall('__proto__').turns[0].text, 'Thanks for calling Demo Home Services. How can I help?');
+});
+
 test('all ten fictional calls retain matching handoffs across every possible branch', () => {
   const titles = new Set();
   assert.deepEqual(demoTrades, ['HVAC', 'Plumbing', 'Electrical', 'Roofing', 'Other']);
@@ -63,7 +71,7 @@ test('all ten fictional calls retain matching handoffs across every possible bra
     const basic = demoCall(trade, 'Example Co.', scenario);
     titles.add(basic.title);
     assert.equal(basic.turns.length, 9);
-    assert.match(basic.turns[0].text, /Example Co\. I’m the AI receptionist/);
+    assert.equal(basic.turns[0].text, 'Thanks for calling Example Co. How can I help?');
     assert.match(basic.ticket.phone, /^409-555-01\d\d$/);
     assert.deepEqual(Object.keys(basic.ticket), ['name', 'phone', 'location', 'service', 'urgency', 'window', 'notes']);
     assert.ok(Object.values(basic.ticket).every(Boolean));
