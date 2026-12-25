@@ -4,6 +4,7 @@ const cases = {
   HVAC: [
     {
       title: 'AC won’t cool',
+      prompt: 'My AC is running, but the air feels warm. Could I get a service call?',
       name: 'Maya Ellis', phone: '409-555-0146',
       location: '18 Pine Kite Lane, lot 7, Silsbee',
       request: 'My AC is running, but the air feels warm. I’m in a mobile home. Could someone call today?',
@@ -16,6 +17,7 @@ const cases = {
     },
     {
       title: 'Two systems, one tune-up',
+      prompt: 'I have two AC units. Can I get a tune-up for just the upstairs one?',
       name: 'Eli Patel', phone: '409-555-0152',
       location: '52 Copper Wren Drive, Beaumont',
       request: 'We’ve got two units. I’m calling about maintenance for just one. No rush.',
@@ -29,6 +31,7 @@ const cases = {
   Plumbing: [
     {
       title: 'Slow kitchen drain',
+      prompt: 'My kitchen sink drains slowly. Could someone take a look this week?',
       name: 'Noah Brooks', phone: '409-555-0113',
       location: '47 Blue Acorn Way, Nederland',
       request: 'My kitchen sink takes forever to drain. Nothing’s overflowing. A routine visit is fine.',
@@ -40,6 +43,7 @@ const cases = {
     },
     {
       title: 'No hot water',
+      prompt: 'The hot water is out on one side of our duplex. Can you check the heater?',
       name: 'Leah Flores', phone: '409-555-0182',
       location: '23 Fern Post Court, unit B, Port Arthur',
       request: 'There’s no hot water in our duplex. Could I get a call today?',
@@ -54,6 +58,7 @@ const cases = {
   Electrical: [
     {
       title: 'Standby generator quote',
+      prompt: 'Could I get an estimate for a generator to run my fridge and AC?',
       name: 'Ava Martin', phone: '409-555-0167',
       location: '92 Cypress Finch Road, Lumberton',
       request: 'We’re planning ahead for storm season. I’d like an estimate for a standby generator.',
@@ -65,6 +70,7 @@ const cases = {
     },
     {
       title: 'Garage charging estimate',
+      prompt: 'How much would it cost to install an EV charger in my detached garage?',
       name: 'Theo Grant', phone: '409-555-0123',
       location: '61 Prairie Pearl Lane, Orange',
       request: 'We’re buying an electric car next month. I’d like a quote for a home charger.',
@@ -78,6 +84,7 @@ const cases = {
   Roofing: [
     {
       title: 'Shingles after a storm',
+      prompt: 'I found a few shingles in the yard after a storm. Can I get a roof inspection?',
       name: 'Nina Clark', phone: '409-555-0191',
       location: '25 Meadow Lantern Street, Vidor',
       request: 'I found shingles in the yard after the storm. I’d like to talk with someone today.',
@@ -89,6 +96,7 @@ const cases = {
     },
     {
       title: 'Commercial roof inspection',
+      prompt: 'Can I get a quote to inspect the roof of a small shopping center?',
       name: 'Ben Rowe', phone: '409-555-0164',
       location: '210 Copper Jay Avenue, building C, Beaumont',
       request: 'I manage a small retail center. We’re budgeting for a roof inspection next month.',
@@ -103,6 +111,7 @@ const cases = {
   Other: [
     {
       title: 'Rental property repair',
+      prompt: 'The gate sticks at my rental property. Do you handle that kind of repair?',
       name: 'Sam Reyes', phone: '409-555-0174',
       location: '30 Indigo Rail Street, unit 4, Beaumont',
       request: 'I rent out a place across town. The front gate sticks. It’s a routine repair.',
@@ -115,6 +124,7 @@ const cases = {
     },
     {
       title: 'Two jobs at one address',
+      prompt: 'Can I get separate estimates for a fence repair and a small deck?',
       name: 'Jules Vega', phone: '409-555-0109',
       location: '63 Autumn Kite Boulevard, Port Neches',
       request: 'Could I get an estimate for fence repairs and a small deck? We’re just planning.',
@@ -128,6 +138,22 @@ const cases = {
 };
 
 export const demoTrades = Object.freeze(Object.keys(cases));
+
+// Public demo lines are separate from the fictional callers' callback numbers.
+const demoNumbers = {
+  HVAC: '+14092574186',
+  Plumbing: '+14095477916',
+  Electrical: '+14092139980',
+  Roofing: '+14092321112',
+  Other: '+14092304297',
+};
+
+export function demoLine(trade, scenario = 0) {
+  if (!demoTrades.includes(trade)) return null;
+  const number = demoNumbers[trade];
+  const display = number.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
+  return { number, display, prompt: example(trade, scenario).prompt };
+}
 
 function example(trade, scenario) {
   return cases[demoTrades.includes(trade) ? trade : 'Other'][scenario === 1 ? 1 : 0];

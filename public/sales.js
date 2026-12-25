@@ -1,4 +1,4 @@
-import { demoCall, demoTrades } from './demo-calls.js';
+import { demoCall, demoLine, demoTrades } from './demo-calls.js';
 import { estimateOpportunity } from './sales-math.js';
 
 const byId = id => document.getElementById(id);
@@ -65,7 +65,6 @@ function samplePlayer() {
     const trigger = byId(block.id + '-button');
     trigger.setAttribute('aria-expanded', String(show));
     if (block === transcript) trigger.textContent = show ? 'Hide transcript' : 'Read transcript';
-    else trigger.querySelector('span').textContent = show ? 'Hide callback note' : 'See the callback note';
   }
   function render(variant) {
     current = demoCall(trade.value, business.value, scenario.selectedIndex, variant);
@@ -78,6 +77,10 @@ function samplePlayer() {
       transcript.append(p);
     }
     const t = current.ticket;
+    byId('note-job').textContent = t.service;
+    byId('note-name').textContent = t.name;
+    byId('note-window').textContent = t.window;
+    byId('dispatch').hidden = false;
     showPairs(ticket.querySelector('dl'), [
       ['Caller',t.name], ['Number',t.phone], ['Location',t.location], ['Request',t.service],
       ['Priority',t.urgency], ['Call back',t.window], ['Notes',t.notes],
@@ -112,7 +115,7 @@ function samplePlayer() {
       } else {
         stop('Play again');
         bars.forEach(el => el.classList.add('done'));
-        soundStatus.textContent = 'Call complete. Review the sample note below.';
+        soundStatus.textContent = 'Call complete. See the callback details below.';
         toggle(ticket, true);
       }
     }
@@ -151,6 +154,8 @@ function samplePlayer() {
     render(variants.get(trade.value + scenario.selectedIndex));
   }
   function options() {
+    const selected = pilot.elements.trade.value;
+    byId('detail-label').textContent = selected ? selected + ' · Edit details' : 'Add business details';
     scenario.replaceChildren(...[0,1].map(i => new Option(demoCall(trade.value, '', i).title, String(i))));
     choose();
   }
@@ -192,6 +197,28 @@ function samplePlayer() {
       play.click();
     }
   });
+  const phoneGuide = byId('phone-guide');
+  const dialog = byId('phone-dialog');
+  phoneGuide.hidden = typeof dialog.showModal !== 'function';
+  phoneGuide.addEventListener('click', () => {
+    const line = demoLine(trade.value, scenario.selectedIndex);
+    if (!line) return;
+    if (playing) stop('Resume call');
+    const dial = byId('dial-demo');
+    const industry = trade.value === 'Other' ? 'Home services' : trade.value;
+    byId('phone-heading').textContent = industry + ' demo';
+    byId('phone-prompt').textContent = '“' + line.prompt + '”';
+    dial.textContent = 'Call ' + line.display;
+    dial.href = 'tel:' + line.number;
+    dialog.showModal();
+  });
+  byId('phone-close').addEventListener('click', () => dialog.close());
+  byId('note-cta').addEventListener('click', () => {
+    if (!pilot.hidden && !pilot.elements.trade.value) {
+      pilot.elements.trade.value = trade.value;
+      byId('detail-label').textContent = trade.value + ' · Edit details';
+    }
+  });
   for (const block of [transcript,ticket]) byId(block.id + '-button').addEventListener('click',()=>toggle(block, block.hidden));
   window.addEventListener('pagehide',()=>stop('Play sample'));
   document.addEventListener('visibilitychange',()=>{ if (document.hidden && playing) stop('Resume call'); });
@@ -221,6 +248,34 @@ function samplePlayer() {
   play.disabled = false;
 }
 
+function pilotOptions() {
+  const coverage = pilot.elements.pilotCoverage;
+  const options = byId('coverage-choice').querySelectorAll('button');
+  byId('coverage-choice').hidden = false;
+  for (const button of options) {
+    button.addEventListener('click', () => {
+      coverage.value = coverage.value === button.value ? '' : button.value;
+      coverage.disabled = !coverage.value;
+      for (const option of options) {
+        option.setAttribute('aria-pressed', String(option.value === coverage.value));
+      }
+    });
+  }
+
+  const emailLink = byId('request-email');
+  function refreshEmail() {
+    const company = pilot.elements.business.value.replace(/[\p{Cc}\p{Cf}\p{Cs}]/gu, ' ').trim();
+    const subject = 'BookedRadar pilot request' + (company ? ' - ' + company : '');
+    const body = 'PILOT\r\n\r\nPlease email me about trying BookedRadar' +
+      (company ? ' for ' + company : '') + '.';
+    emailLink.href = 'mailto:randy@bookedradar.com?subject=' + encodeURIComponent(subject) +
+      '&body=' + encodeURIComponent(body);
+  }
+  pilot.elements.business.addEventListener('input', refreshEmail);
+  business.addEventListener('input', refreshEmail);
+  refreshEmail();
+}
+
 function setupFlow() {
   const panel = byId('setup'), form = byId('setup-form'), open = byId('setup-open');
   const fields = form.elements, review = byId('setup-review'), send = byId('send-setup');
@@ -231,20 +286,37 @@ function setupFlow() {
     coverage:'Coverage',urgent_contact:'Transfers',urgent_definition:'Urgency',anything_else:'Instructions',
   };
   let pending, locked = false, received, draft, rejected;
+  const transferNumber = /^\+?1?[ .-]?\(?[2-9]\d{2}\)?[ .-]?[2-9]\d{2}[ .-]?\d{4}$/;
+  const reuse = byId('reuse-phone');
+  function updateReuse() {
+    reuse.hidden = fields.phone.disabled || !transferNumber.test(fields.phone.value.trim()) ||
+      Boolean(fields.urgent_contact.value.trim());
+  }
+  reuse.addEventListener('click', () => {
+    if (reuse.hidden) return;
+    fields.urgent_contact.value = fields.phone.value.trim();
+    fields.urgent_contact.setCustomValidity('');
+    updateReuse();
+    fields.urgent_contact.focus();
+  });
+  fields.phone.addEventListener('input', updateReuse);
+  fields.urgent_contact.addEventListener('input', updateReuse);
   function phoneChoice() {
     const phone = fields.contact_preference.value === 'phone';
     fields.phone.disabled = !phone;
     fields.phone.required = phone;
     byId('setup-phone-field').hidden = !phone;
+    updateReuse();
   }
   function start() {
     if (!received || !panel.hidden) return;
     const source = {first_name:'name', business_name:'business', email:'email', contact_preference:'contactPreference', phone:'phone',
-      business_type:'trade', service_area:'serviceArea', business_hours:'businessHours', services:'services'};
+      business_type:'trade', service_area:'serviceArea', business_hours:'businessHours', services:'services',
+      coverage:'pilotCoverage'};
     for (const [key, origin] of Object.entries(source)) fields[key].value = received[origin] || '';
     phoneChoice();
     panel.hidden = form.hidden = false;
-    open.hidden = true;
+    byId('offer-setup').hidden = open.hidden = true;
     byId('setup-title').focus();
     panel.scrollIntoView();
   }
@@ -255,7 +327,7 @@ function setupFlow() {
   new MutationObserver(() => {
     if (!byId('success').hidden && pending && !received) {
       received = pending;
-      open.hidden = false;
+      byId('offer-setup').hidden = open.hidden = false;
     }
   }).observe(byId('success'), { attributes:true, attributeFilter:['hidden'] });
   open.addEventListener('click',start);
@@ -272,7 +344,7 @@ function setupFlow() {
       }
     }
     const number = fields.urgent_contact.value.trim();
-    if (!/^\+?1?[ .-]?\(?[2-9]\d{2}\)?[ .-]?[2-9]\d{2}[ .-]?\d{4}$/.test(number)) {
+    if (!transferNumber.test(number)) {
       fields.urgent_contact.setCustomValidity('Enter one US number with area code and no extension.');
       return fields.urgent_contact.reportValidity();
     }
@@ -334,3 +406,4 @@ function setupFlow() {
 setupFlow();
 estimate();
 samplePlayer();
+pilotOptions();

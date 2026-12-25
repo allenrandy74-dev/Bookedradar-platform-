@@ -1,5 +1,6 @@
 import { test as base, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { demoCall, demoLine } from '../../../public/demo-calls.js';
 import { normalizeProofPilotInquiry, proofPilotLead } from '../../../src/proof-pilot.js';
 import { publicAssets, signupPath, sourceContentType } from './public-network-policy.mjs';
 
@@ -74,6 +75,8 @@ async function pilot(page, journey, phone = false) {
   journey.respond();
   await form.locator('#submit-request').click();
   await expect(page.locator('#success')).toBeFocused();
+  await expect(page.locator('#request-email')).toBeHidden();
+  await expect(page.locator('#receipt-help')).toBeVisible();
   const request = journey.posts.at(-1);
   expect(normalizeProofPilotInquiry(request).ok).toBe(true);
   expect(request.contactPreference).toBe(phone ? 'phone' : 'email');
@@ -105,6 +108,48 @@ async function review(page, form) {
   await expect(page.locator('#setup-summary')).toContainText(transfer);
   await expect(page.locator('#setup-review')).toContainText('doesn’t activate service');
 }
+
+test('the callback summary and phone guide follow the selected case before playback', async ({ page, journey }) => {
+  await journey.open(320);
+  for (const [trade, scenario] of [['Plumbing', 1], ['Roofing', 0]]) {
+    await page.locator('#trade').selectOption(trade);
+    await page.locator('#scenario').selectOption(String(scenario));
+    const { ticket } = demoCall(trade, '', scenario);
+    await expect(page.locator('#note-job')).toBeVisible();
+    await expect(page.locator('#note-job')).toContainText(ticket.service);
+    await expect(page.locator('#note-window')).toBeVisible();
+    await expect(page.locator('#note-window')).toContainText(ticket.window);
+    await page.locator('#phone-guide').click();
+    await expect(page.locator('#phone-dialog')).toBeVisible();
+    const line = demoLine(trade, scenario);
+    await expect(page.locator('#phone-prompt')).toContainText(line.prompt);
+    await expect(page.locator('#dial-demo')).toHaveAttribute('href', 'tel:' + line.number);
+    await fitsWidth(page);
+    await page.locator('#phone-close').click();
+    await expect(page.locator('#phone-dialog')).toBeHidden();
+  }
+  expect(journey.posts).toEqual([]);
+});
+
+test('the email option encodes the shop without including private contact fields', async ({ page, journey }) => {
+  await journey.open(390, '#pilot');
+  const form = page.locator('#pilot-request');
+  const shop = 'Synthetic Heating & Air';
+  await form.locator('[name=name]').fill(name);
+  await form.locator('[name=email]').fill(email);
+  await form.locator('#contact-preference').selectOption('phone');
+  await form.locator('#phone').fill(callback);
+  await form.locator('[name=business]').fill(shop);
+  const link = new URL(await page.locator('#request-email').getAttribute('href'));
+  expect(link.protocol).toBe('mailto:');
+  expect(link.pathname).toBe('randy@bookedradar.com');
+  expect([...link.searchParams.keys()].sort()).toEqual(['body', 'subject']);
+  expect(link.searchParams.get('subject')).toBe('BookedRadar pilot request - ' + shop);
+  const body = link.searchParams.get('body');
+  expect(body).toContain('PILOT');
+  for (const value of [name, email, callback.slice(1)]) expect(body).not.toContain(value);
+  expect(journey.posts).toEqual([]);
+});
 
 test('the fictional call sends only the trade and scenario and plays a complete captioned handoff', async ({ page, journey }) => {
   await page.clock.install({ time: new Date('2026-12-25T12:00:00Z') });
@@ -151,10 +196,49 @@ test('monthly gross estimate reflects input, including zero and invalid entries,
   expect(journey.posts).toHaveLength(0);
 });
 
+for (const [width, choice, coverage] of [
+  [320, 'after', 'After hours'], [390, 'busy', 'When our team is busy']
+]) {
+  test('the email link shows signup and carries optional coverage into setup at ' + width + 'px', async ({ page, journey }) => {
+    await journey.open(width, '#pilot');
+    await expect(page.locator('#form-intro h2')).toBeInViewport({ ratio: 0.99 });
+    await expect(page.locator('#request-email')).toBeInViewport({ ratio: 0.99 });
+    await expect(page.locator('#submit-request')).toBeInViewport({ ratio: 0.99 });
+    const selected = page.locator('#coverage-' + choice);
+    const other = page.locator(choice === 'after' ? '#coverage-busy' : '#coverage-after');
+    await other.click();
+    await expect(other).toHaveAttribute('aria-pressed', 'true');
+    await selected.click();
+    await expect(other).toHaveAttribute('aria-pressed', 'false');
+    await expect(selected).toHaveAttribute('aria-pressed', 'true');
+    const setup = await pilot(page, journey, true);
+    expect(journey.posts[0].pilotCoverage).toBe(coverage);
+    await expect(setup.locator('[name=coverage]')).toHaveValue(coverage);
+    await expect(page.locator('#reuse-phone')).toBeVisible();
+    await page.locator('#reuse-phone').click();
+    await expect(setup.locator('[name=urgent_contact]')).toHaveValue(callback);
+  });
+}
+
+test('clearing the coverage choice restores the three-field email request', async ({ page, journey }) => {
+  await journey.open(390, '#pilot');
+  const choice = page.locator('#coverage-after');
+  await choice.click();
+  await choice.click();
+  await expect(choice).toHaveAttribute('aria-pressed', 'false');
+  const setup = await pilot(page, journey);
+  expect(journey.posts[0]).not.toHaveProperty('pilotCoverage');
+  expect(journey.posts[0]).not.toHaveProperty('phone');
+  await expect(setup.locator('[name=coverage]')).toHaveValue('');
+  await expect(page.locator('#reuse-phone')).toBeHidden();
+});
+
 for (const [width, phone] of [[320, false], [390, true]]) {
   test('review, edit and submit setup with distinct transfer and callback choices at ' + width + 'px', async ({ page, journey }) => {
     await journey.open(width, '?trade=roofing#pilot');
     const form = await pilot(page, journey, phone);
+    expect(journey.posts[0]).not.toHaveProperty('pilotCoverage');
+    if (!phone) expect(journey.posts[0]).not.toHaveProperty('phone');
     await expect(form.locator('[name=business_type]')).toHaveValue('Roofing');
     await fitsWidth(page);
     await review(page, form);

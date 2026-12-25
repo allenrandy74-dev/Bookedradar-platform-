@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import { once } from 'node:events';
-import { demoCall, demoTrades, demoChoices } from '../public/demo-calls.js';
+import { readFile } from 'node:fs/promises';
+import { demoCall, demoTrades, demoChoices, demoLine } from '../public/demo-calls.js';
 import { createSalesDemoHandler } from '../src/sales-demo.js';
 
 const selections = demoTrades.flatMap(trade => [0, 1].map(scenario => ({ trade, scenario })));
@@ -28,6 +29,32 @@ async function fixture(t, create, enabled = true) {
   }
   return { sent, post };
 }
+
+test('each trade uses its published inbound demo line and two anonymous practice prompts', async () => {
+  const published = await readFile(new URL('../public/sales-demos.html', import.meta.url), 'utf8');
+  const prompts = new Set();
+  for (const trade of demoTrades) {
+    const slug = trade === 'Other' ? 'home-services' : trade.toLowerCase();
+    const path = new URL('../config/tenants/demo-' + slug + '.json', import.meta.url);
+    const { integrations } = JSON.parse(await readFile(path, 'utf8'));
+    const { number, display } = demoLine(trade);
+    assert.ok(integrations.phone.inboundNumbers.includes(number));
+    assert.ok(published.includes('href="tel:' + number + '"'));
+    assert.match(display, /^\(409\) \d{3}-\d{4}$/);
+    assert.equal('+1' + display.replace(/\D/g, ''), number);
+    for (const scenario of [0, 1]) {
+      const line = demoLine(trade, scenario);
+      assert.equal(line.number, number);
+      assert.ok(line.prompt.length > 0 && line.prompt.length <= 100);
+      assert.doesNotMatch(line.prompt, /\d|@|https?:|emergency/i);
+      prompts.add(line.prompt);
+    }
+  }
+  assert.equal(prompts.size, 10);
+  for (const unknown of ['__proto__', 'constructor', 'unlisted', ['HVAC'], null]) {
+    assert.equal(demoLine(unknown), null);
+  }
+});
 
 test('all ten fictional calls retain matching handoffs across every possible branch', () => {
   const titles = new Set();
