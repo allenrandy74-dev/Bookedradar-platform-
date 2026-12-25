@@ -1,6 +1,7 @@
 const API_BASE = "https://api.openai.com/v1";
 
-export const CONVERSATION_TURN_DETECTION = Object.freeze({
+// An idle timeout asks Realtime to generate a new response without caller speech.
+export const SPEECH_TURN_DETECTION = Object.freeze({
   type: "server_vad",
   threshold: 0.7,
   prefix_padding_ms: 300,
@@ -8,6 +9,9 @@ export const CONVERSATION_TURN_DETECTION = Object.freeze({
   silence_duration_ms: 1500,
   create_response: true,
   interrupt_response: true,
+});
+export const CONVERSATION_TURN_DETECTION = Object.freeze({
+  ...SPEECH_TURN_DETECTION,
   idle_timeout_ms: 10000,
 });
 export const INPUT_NOISE_REDUCTION = Object.freeze({ type: "near_field" });
@@ -39,6 +43,7 @@ export async function acceptRealtimeCall({
   instructions,
   voice,
   tools,
+  turnDetection = CONVERSATION_TURN_DETECTION,
   inputTranscription = null,
 }) {
   const body = {
@@ -48,7 +53,7 @@ export async function acceptRealtimeCall({
     audio: {
       input: {
         noise_reduction: { ...INPUT_NOISE_REDUCTION },
-        turn_detection: { ...CONVERSATION_TURN_DETECTION, interrupt_response: false },
+        turn_detection: { ...turnDetection, interrupt_response: false },
         ...(inputTranscription ? { transcription: inputTranscription } : {}),
       },
       output: {

@@ -2,13 +2,14 @@ import { CONVERSATION_TURN_DETECTION } from './openai-call.js';
 
 // Call acceptance disables barge-in for the welcome. Restore normal conversation
 // after playback, with a bounded release if playback events are missing.
-export function createGreetingTurnGuard({ send, log, schedule = setTimeout, cancel = clearTimeout, maxMs = 12000 }) {
+export function createGreetingTurnGuard({ send, log, turnDetection = CONVERSATION_TURN_DETECTION,
+  schedule = setTimeout, cancel = clearTimeout, maxMs = 12000 }) {
   let timer, released = false, opened = false, playbackId;
   const greetingIds = new Set();
   function release(reason) {
     if (released) return;
     released = true; cancel(timer);
-    send({ type: 'session.update', session: { type: 'realtime', audio: { input: { turn_detection: { ...CONVERSATION_TURN_DETECTION } } } } });
+    send({ type: 'session.update', session: { type: 'realtime', audio: { input: { turn_detection: { ...turnDetection } } } } });
     log('greeting.interruption_restored', { reason });
   }
   return {

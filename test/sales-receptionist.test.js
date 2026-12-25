@@ -21,7 +21,20 @@ const clean = { name: "Bea", callback_number: "+14095550146", reason: "After-hou
 test("greeting identifies the company and the AI, then yields the turn", () => {
   assert.match(SALES_GREETING, /BookedRadar.*AI receptionist.*\?$/);
   assert.ok(SALES_GREETING.split(/\s+/).length < 20);
-  assert.ok(buildSalesInstructions().includes(SALES_GREETING));
+  assert.doesNotMatch(SALES_GREETING, /thank.*calling/i);
+});
+
+test("ongoing sales turns stay in context through pauses, corrections and callback results", () => {
+  for (const opts of [{}, enabled]) {
+    const prompt = buildSalesInstructions(opts);
+    assert.ok(!prompt.includes(SALES_GREETING));
+    assert.doesNotMatch(prompt, /thanks? (?:you )?for calling|when finished, thank/i);
+    assert.match(prompt, /Never repeat the greeting/);
+    assert.match(prompt, /Wait quietly through silence/);
+    assert.match(prompt, /After an interruption or correction/);
+    assert.match(prompt, /a callback result does not end the call/);
+    assert.match(prompt, /Only when the caller clearly ends the conversation/);
+  }
 });
 
 test("information mode is the strict default even for truthy nonboolean flags", () => {
