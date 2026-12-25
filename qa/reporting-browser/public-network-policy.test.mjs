@@ -15,6 +15,22 @@ test('public browser fixture permits only its exact loopback assets and POST tar
     [origin + '/other', 'POST'], [origin + '/dashboard/signup.html?extra=1', 'GET']
   ]) assert.equal(allowedRequest(url, method, origin), false, url);
 });
+test('sales assets run only as local reads, with no extra API targets', () => {
+  for (const asset of ['sales.css', 'sales.js', 'demo-calls.js', 'sales-math.js']) {
+    const path = '/dashboard/' + asset;
+    assert(allowedRequest(origin + path, 'GET', origin));
+    assert(!allowedRequest(origin + path, 'POST', origin));
+    assert(!allowedRequest(origin + path + '?anything', 'GET', origin));
+    assert(!allowedRequest('https://example.invalid' + path, 'GET', origin));
+    assert.equal(sourceContentType(path), asset.endsWith('.css')
+      ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8');
+  }
+  assert(!allowedRequest(origin + '/dashboard/unknown.js', 'GET', origin));
+  for (const api of ['/api/v1/public/sales-demo', '/api/v1/public/continuation/checkout']) {
+    assert(!allowedRequest(origin + api, 'POST', origin));
+  }
+});
+
 test('public browser fixture rejects non-synthetic payloads and extra fields', () => {
   const signup = { name: 'Synthetic Visitor', business: 'Synthetic QA', email: 'visitor@example.invalid', contactPreference: 'email' };
   assert(syntheticBody(signupPath, signup));

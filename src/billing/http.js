@@ -4,6 +4,7 @@ import Stripe from 'stripe';
 import { requireBearer } from '../auth.js';
 import { serviceProfile } from '../onboarding/service-profiles.js';
 import { BillingStore } from './store.js';
+import { attachContinuation } from './continuation.js';
 import { BillingError, BillingService } from './service.js';
 
 const PROFILE_IDS = ['answer', 'recover', 'grow', 'schedule'];
@@ -56,6 +57,7 @@ export async function createBilling({
   env = process.env,
   tenantExists,
   tenantProfile = null,
+  tenantBusinessName = null,
   defaultStateFile,
   stripeClient = null,
   storeFactory = null,
@@ -99,6 +101,7 @@ export async function createBilling({
     store,
     tenantExists,
     tenantProfile,
+    tenantBusinessName,
     priceId: env.STRIPE_PRICE_ID || '',
     priceCatalog,
     portalConfiguration: env.STRIPE_PORTAL_CONFIGURATION,
@@ -148,6 +151,10 @@ export async function createBilling({
     service.portal(req.params.tenantId)
   ));
 
+  const continuation = !disarmed && env.BOOKEDRADAR_SELF_SERVICE_CHECKOUT === 'true'
+    ? attachContinuation({ service, admin: routes, handle, trackWork })
+    : null;
+
   const webhook = async (req, res) => {
     if (disarmed) return res.status(503).json({
       ok: false, error: 'live_billing_not_armed',
@@ -178,6 +185,7 @@ export async function createBilling({
 
   return {
     api,
+    continuation,
     webhook,
     service: disarmed ? null : service,
     disarmed,

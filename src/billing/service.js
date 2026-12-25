@@ -54,6 +54,7 @@ export class BillingService {
     priceId,
     priceCatalog = {},
     tenantProfile = null,
+    tenantBusinessName = null,
     portalConfiguration,
     baseUrl,
     tenantExists,
@@ -65,6 +66,7 @@ export class BillingService {
       priceId,
       priceCatalog,
       tenantProfile,
+      tenantBusinessName,
       portalConfiguration,
       baseUrl,
       tenantExists,
@@ -246,11 +248,16 @@ export class BillingService {
     return this.store.transaction(data => this.account(data, tenantId));
   }
 
-  checkout(tenantId, method = 'ach') {
+  checkout(tenantId, method = 'ach', claimContinuation = null) {
     if (!['ach', 'card'].includes(method)) throw new BillingError('invalid_payment_method', 400);
 
     return this.store.transaction(async data => {
       const a = this.account(data, tenantId);
+      // One account lock covers both checkout paths and the Stripe call.
+      if (claimContinuation) claimContinuation(a);
+      else if (a.continuation || (a.acceptedContinuation && !a.subscriptionId)) {
+        throw new BillingError('continuation_pending');
+      }
       const plan = this.accountPlan(a);
       await this.validatePrice(plan);
 
@@ -259,7 +266,7 @@ export class BillingService {
         status: 'all',
         limit: 100,
       });
-      if (subscriptions.data.some(s => !['canceled', 'incomplete_expired'].includes(s.status))) {
+      if (subscriptions.has_more || subscriptions.data.some(s => !['canceled', 'incomplete_expired'].includes(s.status))) {
         throw new BillingError('subscription_already_exists');
       }
 
@@ -286,9 +293,12 @@ export class BillingService {
 
       a.checkoutGeneration += 1;
       const planLabel = `${plan.profileName}: $${plan.monthlyUsd}/month`;
-      const setupLabel = plan.setupFeeWaived
+      const fee = claimContinuation ? a.acceptedContinuation.offer.setupFeeUsd : null;
+      const setupLabel = plan.setupFeeWaived || fee === 0
         ? 'Setup fee waived.'
-        : 'Any setup fee is governed by the signed service agreement.';
+        : fee !== null
+          ? 'The agreed $' + fee + ' setup fee is separate from this payment.'
+          : 'Any setup fee is governed by the signed service agreement.';
 
       const session = await this.stripe.checkout.sessions.create({
         mode: 'subscription',
@@ -324,6 +334,13 @@ export class BillingService {
         idempotencyKey: `br-${this.mode}-checkout-v2-${a.customerId}-${a.checkoutGeneration}-${method}-${plan.profileId}-${plan.billingTier}`,
       });
 
+      if (claimContinuation && (!session.id || session.status !== 'open' || session.mode !== 'subscription' ||
+          id(session.customer) !== a.customerId || session.currency !== 'usd' ||
+          session.amount_total !== plan.expectedAmountCents ||
+          session.payment_method_types?.length !== 1 ||
+          session.payment_method_types[0] !== (method === 'ach' ? 'us_bank_account' : 'card'))) {
+        throw new BillingError('checkout_unconfirmed', 503);
+      }
       if (session.livemode !== this.live) {
         throw new BillingError(this.live ? 'test_object_rejected' : 'live_object_rejected');
       }
@@ -430,6 +447,10 @@ export class BillingService {
         a.retiredSubscriptionIds = [...(a.retiredSubscriptionIds || []), a.subscriptionId];
       }
 
+      if (a.acceptedContinuation) {
+        a.continuationReceipt = { ...a.acceptedContinuation, subscriptionId: sub.id, checkoutId: a.checkoutId };
+        delete a.acceptedContinuation;
+      }
       a.subscriptionId = sub.id;
       a.stripeStatus = sub.status;
       a.status = billingState(sub, plan.expectedAmountCents);

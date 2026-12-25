@@ -11,7 +11,9 @@ function fixture(t) {
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
   git('init', '-q');
-  for (const file of ['public/owner-brief.html', 'public/radarproof-dashboard.html', 'package-lock.json', 'src/example.js', 'public/signup.html', 'public/pilot-signup.js', 'public/bookedradar-chat.js', 'website/src/demo-chat.js']) {
+  for (const file of ['public/owner-brief.html', 'public/radarproof-dashboard.html', 'package-lock.json', 'src/example.js', 'public/signup.html', 'public/pilot-signup.js',
+    'public/sales.css', 'public/sales.js', 'public/demo-calls.js', 'public/sales-math.js',
+    'public/bookedradar-chat.js', 'website/src/demo-chat.js']) {
     fs.mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
     fs.writeFileSync(path.join(cwd, file), 'synthetic fixture\n');
   }
@@ -50,6 +52,13 @@ test('rejects missing required source', t => {
   const result = f.run(head);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /required tracked source/);
+});
+test('rejects a committed signup page missing a required sales module', t => {
+  const f = fixture(t);
+  f.git('rm', 'public/demo-calls.js');
+  const result = f.run(f.commit());
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /required tracked source: public\/demo-calls\.js/);
 });
 test('rejects symlinked source', t => {
   const f = fixture(t);

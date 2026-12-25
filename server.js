@@ -1,3 +1,4 @@
+import { createSalesDemoHandler } from "./src/sales-demo.js";
 import { createPostSaveResponse } from "./src/post-save-response.js";
 import { createCallLifecycle } from "./src/call-lifecycle.js";
 import { trackedRoutes } from "./src/tracked-routes.js";
@@ -516,6 +517,7 @@ billing = await createBilling({
   trackWork,
   tenantExists: tenantId => Boolean(registry.get(tenantId)),
   tenantProfile: tenantId => registry.get(tenantId)?.commercial?.serviceProfile || "",
+  tenantBusinessName: tenantId => registry.get(tenantId)?.businessName || "",
   defaultStateFile: path.join(
     path.dirname(STATE_FILE),
     billingMode === "live" ? "billing-live-state.json" : "billing-test-state.json"
@@ -530,6 +532,11 @@ routes.post('/stripe/webhook', (req, res) => billing
   ? billing.webhook(req, res)
   : res.status(503).json({ ok: false, error: 'billing_unavailable' }));
 if (billing) app.use('/api/v1/billing', billing.api);
+if (billing?.continuation) {
+  app.use('/api/v1/public/continuation', createRateLimiter({ windowMs: 60_000, max: 20 }), billing.continuation);
+}
+routes.post('/api/v1/public/sales-demo', createRateLimiter({ windowMs: 60_000, max: 12 }),
+  createSalesDemoHandler({ client: openai, model: WEB_CHAT_RESPONSE_MODEL }));
 console.log(JSON.stringify({
   event: "billing.package_prices.startup",
   enabled: Boolean(billing),
