@@ -71,10 +71,10 @@ for (const failure of ['stalled response', 'stalled JSON', 'HTTP error', 'invali
     await expect(page.locator('#status')).toContainText('may have been received');
     await expect(page.locator('#status')).toHaveAttribute('aria-live', 'polite');
     await expect(page.locator('#submit-request')).toBeDisabled();
-    await expect(page.locator('[name="name"]')).toHaveValue('Synthetic Visitor');
-    await expect(page.locator('[name="email"]')).toHaveValue('visitor@example.invalid');
+    await expect(page.locator('#pilot-request [name="name"]')).toHaveValue('Synthetic Visitor');
+    await expect(page.locator('#pilot-request [name="email"]')).toHaveValue('visitor@example.invalid');
     await expect(page.locator('#success')).toBeHidden();
-    await page.locator('[name="email"]').fill('changed@example.invalid');
+    await page.locator('#pilot-request [name="email"]').fill('changed@example.invalid');
     await page.keyboard.press('Enter');
     await page.locator('#pilot-request').evaluate(form => form.requestSubmit());
     await page.clock.runFor(100);
@@ -154,7 +154,7 @@ for (const width of [320, 390, 1440]) for (const kind of ['signup', 'chat', 'dem
     const geometry = await page.evaluate(() => {
       const host = document.querySelector('[data-bookedradar-chat]');
       const root = host?.shadowRoot || document;
-      const selector = host ? '.br-panel,.br-input,.br-send,.br-close' : '#submit-request,[name="name"],[name="email"]';
+      const selector = host ? '.br-panel,.br-input,.br-send,.br-close' : '#submit-request,#pilot-request [name="name"],#pilot-request [name="email"]';
       return { width: innerWidth, document: document.documentElement.scrollWidth,
         rects: [...root.querySelectorAll(selector)].map(el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width }; }) };
     });

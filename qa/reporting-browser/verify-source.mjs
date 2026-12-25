@@ -8,9 +8,13 @@ const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const head = git('rev-parse', 'HEAD');
 if (process.env.CI) assert(process.env.QA_COMMIT, 'CI must identify the requested QA commit');
 if (process.env.QA_COMMIT) assert.equal(head, process.env.QA_COMMIT, 'requested QA commit');
-const inputs = [
+const requiredAssets = [
   'public/signup.html', 'public/pilot-signup.js', 'public/bookedradar-chat.js',
-  'website/src/demo-chat.js', 'website/src/demo-chat.html',
+  'public/sales.css', 'public/sales.js', 'public/demo-calls.js', 'public/sales-math.js'
+];
+const inputs = [
+  ...requiredAssets,
+  'website/src/demo-chat.js', 'website/src/demo-chat.html', 'website/src/start.html', 'website/src/start.js',
   'public/owner-brief.html', 'public/radarproof-dashboard.html',
   'server.js', 'startup.mjs', 'src', 'test', 'scripts', 'config', 'db', 'package.json', 'package-lock.json',
   'qa/reporting-browser', '.github/workflows/reporting-browser-qa.yml'
@@ -19,7 +23,7 @@ const inputs = [
 const paths = git('ls-tree', '-r', '--name-only', '-z', head, '--', ...inputs).split('\0').filter(Boolean);
 assert.equal(git('diff', '--cached', '--name-only', head, '--', ...inputs), '', 'index matches commit');
 for (const required of ['public/owner-brief.html', 'public/radarproof-dashboard.html',
-  'public/signup.html', 'public/pilot-signup.js', 'public/bookedradar-chat.js', 'website/src/demo-chat.js', 'package-lock.json'])
+  ...requiredAssets, 'website/src/demo-chat.js', 'package-lock.json'])
   assert(paths.includes(required), 'required tracked source: ' + required);
 const files = {};
 for (const path of paths) {

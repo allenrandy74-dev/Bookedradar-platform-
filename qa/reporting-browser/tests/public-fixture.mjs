@@ -3,16 +3,10 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { allowedRequest, syntheticBody, signupPath, chatPath, sourceContentType, syntheticChatDocument } from './public-network-policy.mjs';
+import { publicAssets as source, allowedRequest, syntheticBody, signupPath, chatPath, sourceContentType, syntheticChatDocument } from './public-network-policy.mjs';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 export const test = base.extend({
   publicQA: async ({ context, page, browser }, use, info) => {
-    const source = {
-      '/dashboard/signup.html': 'public/signup.html',
-      '/dashboard/pilot-signup.js': 'public/pilot-signup.js',
-      '/public/bookedradar-chat.js': 'public/bookedradar-chat.js',
-      '/website/src/demo-chat.js': 'website/src/demo-chat.js'
-    };
     const assets = Object.fromEntries(await Promise.all(Object.entries(source).map(async ([url, path]) => [url, await fs.readFile(root + path)])));
     const requests = [], denied = [], unexpected = [], errors = [];
     const consoleErrors = [], expectedConsoleFailures = [];
@@ -101,9 +95,10 @@ export const test = base.extend({
       async open(kind) { await page.goto(origin + (kind === 'signup' ? '/dashboard/signup.html' : `/qa/${kind}.html`), { waitUntil: 'domcontentloaded' }); },
       async request(index = 0) { await expect.poll(() => requests.length).toBeGreaterThan(index); return requests[index]; },
       async fillSignup(preference = 'email') {
-        await page.getByLabel('Your name', { exact: true }).fill('Synthetic Visitor');
-        await page.getByLabel('Business name', { exact: true }).fill('Synthetic QA');
-        await page.getByLabel('Email address', { exact: true }).fill('visitor@example.invalid');
+        const form = page.locator('#pilot-request');
+        await form.getByLabel('Your name', { exact: true }).fill('Synthetic Visitor');
+        await form.getByLabel('Business name', { exact: true }).fill('Synthetic QA');
+        await form.getByLabel('Email address', { exact: true }).fill('visitor@example.invalid');
         await page.locator('#contact-preference').selectOption(preference);
         if (preference === 'phone') await page.locator('#phone').fill('+12025550100');
       },

@@ -20,16 +20,16 @@
   <section class="card" id="pilot" aria-label="Pilot request">
     <noscript><p>Please enable JavaScript for the form, or email randy@bookedradar.com to request a pilot.</p></noscript>
     <form id="pilot-request" hidden>
-      <label>Your name<input name="name" autocomplete="name" maxlength="120" required></label>
-      <label>Business name<input name="business" autocomplete="organization" maxlength="160" required></label>
-      <label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+      <label>Your name<input name="name" pattern=".*\S.*" autocomplete="name" maxlength="120" required></label>
+      <label>Business name<input name="business" pattern=".*\S.*" autocomplete="organization" maxlength="160" required></label>
+      <label>Email address<input name="email" type="email" pattern=".+@.+\..+" title="Enter an email address with a domain such as shop.example" autocomplete="email" maxlength="254" required></label>
       <label>How should we follow up?
         <select name="contactPreference" id="contact-preference">
           <option value="email">Email only — no sales call</option>
           <option value="phone">I’d prefer a phone call</option>
         </select>
       </label>
-      <label id="phone-field" hidden>Phone number<input name="phone" id="phone" type="tel" autocomplete="tel" maxlength="40" disabled><span class="hint">Only needed when you ask us to call.</span></label>
+      <label id="phone-field" hidden>Phone number<input name="phone" id="phone" type="tel" pattern="[+\(\)0-9 .\-]{7,40}" title="Enter a phone number with area code" autocomplete="tel" maxlength="40" disabled><span class="hint">Only needed when you ask us to call.</span></label>
       <details><summary>Add business details (optional)</summary><div class="optional">
         <label>Your trade<select name="trade"><option value="">Choose later</option><option>HVAC</option><option>Plumbing</option><option>Electrical</option><option>Roofing</option><option>Multi-Trade Home Services</option><option>Other</option></select></label>
         <label>Service area<input name="serviceArea" maxlength="500" placeholder="Cities, counties or ZIP codes you serve"></label>
@@ -42,7 +42,7 @@
       </div></details>
       <input class="hp" name="company_url" tabindex="-1" autocomplete="off" aria-hidden="true">
       <button id="submit-request" type="submit">Request my pilot</button>
-      <p class="fine">No payment card required to request a pilot. No automatic subscription. We agree availability, scope and any evaluation/provider costs before activation.</p>
+      <p class="fine">No card or automatic subscription. BookedRadar charges no evaluation or provider fees for the agreed free pilot. We confirm availability, scope and your approval before activation.</p>
       <p class="fine">By submitting, you ask BookedRadar to evaluate and follow up on your request using your chosen contact method. <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p>
       <div class="status" id="status" role="status" aria-live="polite"></div>
     </form>

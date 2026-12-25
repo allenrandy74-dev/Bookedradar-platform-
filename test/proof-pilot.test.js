@@ -34,6 +34,30 @@ test("three-field signup defaults to email-only with trade deferred", () => {
   assert.equal(result.inquiry.email, "jane@example.com");
 });
 
+test("pilot coverage is optional, exact and independent of the original receipt key", () => {
+  const base = { name: "Test", business: "Synthetic HVAC", email: "shop@example.invalid" };
+  const original = normalizeProofPilotInquiry(base).inquiry;
+  assert.ok(!Object.hasOwn(original, "pilotCoverage"));
+  assert.doesNotMatch(proofPilotLead(original).notes, /pilot coverage/);
+  assert.doesNotMatch(proofPilotTaskLead(original).notes, /pilot coverage/);
+  for (const pilotCoverage of ["After hours", "When our team is busy"]) {
+    const { inquiry } = normalizeProofPilotInquiry({ ...base, pilotCoverage });
+    assert.equal(inquiry.pilotCoverage, pilotCoverage);
+    assert.equal(proofPilotInquiryKey(inquiry), proofPilotInquiryKey(original));
+    assert.ok(proofPilotLead(inquiry).notes.includes("Requested pilot coverage: " + pilotCoverage));
+    assert.ok(proofPilotTaskLead(inquiry).notes.includes("Requested pilot coverage: " + pilotCoverage));
+  }
+  for (const pilotCoverage of [null, true, 1, ["After hours"], "", "after hours", "After hours ", "A combination"]) {
+    const result = normalizeProofPilotInquiry({ ...base, inquiryType: "pilot", pilotCoverage });
+    assert.deepEqual(result, { ok: false, error: "invalid_pilot_coverage" });
+  }
+  const { inquiry: audit } = normalizeProofPilotInquiry({
+    ...base, inquiryType: "audit", auditReport: "Example", pilotCoverage: "After hours",
+  });
+  assert.ok(!Object.hasOwn(audit, "pilotCoverage"));
+  assert.doesNotMatch(proofPilotTaskLead(audit).notes, /pilot coverage/);
+});
+
 test("pilot source and variant are bounded, normalized and preserved", () => {
   const result = normalizeProofPilotInquiry({ name: "Jane", business: "Jane HVAC", email: "jane@example.com", source: "Email Batch A!", variant: "Short CTA!" });
   assert.equal(result.ok, true);
@@ -113,10 +137,14 @@ test("long notes preserve all text and tasks stay within Wix limits for either f
   assert.ok(payloads.every(payload => payload.note.text.length <= 2048 && payload.note.contactId === "synthetic-contact"));
   payloads.length = 0;
   for (const contactPreference of ["email", "phone"]) {
-    const inquiry = normalizeProofPilotInquiry({ name: "a".repeat(120), business: "b".repeat(160), email: "synthetic@example.com", phone: "+14095550100", contactPreference }).inquiry;
+    const inquiry = normalizeProofPilotInquiry({
+      name: "a".repeat(120), business: "b".repeat(160), email: "synthetic@example.com",
+      phone: "+14095550100", contactPreference, pilotCoverage: "When our team is busy",
+    }).inquiry;
     await createWixFollowupTask({ apiKey: "synthetic-key", siteId: "synthetic-site", contactId: "synthetic-contact", lead: proofPilotTaskLead(inquiry), retries: 0 });
   }
   assert.ok(payloads.every(payload => payload.task.description.length <= 500));
+  assert.ok(payloads.every(payload => payload.task.description.includes("Requested pilot coverage: When our team is busy")));
   assert.match(payloads[0].task.description, /EMAIL ONLY/);
   assert.doesNotMatch(payloads[0].task.description, /Callback:/);
   assert.match(payloads[1].task.description, /Callback: \+14095550100/);

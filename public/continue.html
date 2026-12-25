@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102541">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Review your subscription | BookedRadar</title>
+  <script src="continue.js"></script>
+  <link rel="stylesheet" href="sales.css">
+  <style>
+    body { background: #f4f7fb }
+    .review { max-width: 640px }
+    .review h1 { font-size: clamp(1.85rem, 5vw, 2.5rem); line-height: 1.12; margin: 0 0 .6rem }
+    .review h2 { font-size: 1.35rem; margin: 0 0 .25rem }
+    .review [hidden] { display: none !important }
+    .review section { overflow-wrap: anywhere }
+    .review #test-mode { margin: .85rem 0 1rem; border-radius: 10px; padding: .85rem 1rem; background: #fff5ce; color: #624100 }
+    .review .plan { display: flex; gap: 12px; flex-wrap: wrap; justify-content: space-between; align-items: center; background: #edf4ff; color: #102541; padding: 1.15rem; border-radius: 14px; margin: 1.15rem 0 .65rem }
+    .review .plan strong { font-size: 1.2rem }
+    .review .plan b { color: #164eb4; font-size: 1.6rem; letter-spacing: -.03em }
+    .review .terms { display: grid; gap: .25rem; margin: 0 0 1.1rem }
+    .review .terms p { margin: 0 }
+    .review form { display: grid; gap: 1rem }
+    .review .consent { display: flex; align-items: flex-start; gap: .75rem; font-size: .96rem; line-height: 1.45; font-weight: 500; cursor: pointer }
+    .review .consent input { flex: 0 0 auto; width: 1.2rem; height: 1.2rem; margin: .1rem 0; padding: 0; min-height: 0; accent-color: #1659cc }
+    .review #checkout { padding-inline: .75rem }
+    .review button:disabled { opacity: .55; cursor: default }
+    .review .safety { margin: 1rem 0 0 }
+    .review #review-status { margin: .85rem 0; line-height: 1.5 }
+    .review #review-status:empty { display: none }
+    .review .support { text-align: center; margin: 1.25rem 0 }
+    .review .support a { color: #12489b }
+  </style>
+</head>
+<body>
+<header>
+  <div class="wrap nav">
+    <a class="logo" href="signup.html" aria-label="BookedRadar home">
+      <svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36" fill="none">
+        <path d="M33 17a15 15 0 1 1-14-14M27 18a9 9 0 1 1-9-9" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M18 18 29 6" stroke="#1762e1" stroke-width="3" stroke-linecap="round"/><circle cx="18" cy="18" r="4" fill="#1762e1"/>
+      </svg>Booked<span>Radar</span>
+    </a>
+    <a class="link" href="mailto:randy@bookedradar.com">Get help</a>
+  </div>
+</header>
+<main class="section">
+  <div class="wrap setup-wrap review">
+    <section class="card" aria-labelledby="review-title">
+      <p class="kicker">Private service agreement</p>
+      <h1 id="review-title">Review your subscription</h1>
+      <noscript>Enable JavaScript and reopen your private offer link to review the agreement.</noscript>
+      <p id="review-status" role="status" aria-live="polite" tabindex="-1"></p>
+      <div id="review" hidden>
+        <p id="test-mode" hidden><strong>Test checkout</strong> · No real charges. Use test payment details only.</p>
+        <h2 id="business"></h2>
+        <p class="hint">Agreement <span id="agreement"></span></p>
+        <div class="plan"><strong id="profile"></strong><span><b id="monthly"></b> / month</span></div>
+        <div class="terms">
+          <p id="setup-fee"></p>
+          <p class="hint">All prices in USD. This link expires <time id="expiry"></time>.</p>
+        </div>
+        <form id="review-form" autocomplete="off">
+          <label>Payment method
+            <select id="method" required>
+              <option value="" selected disabled>Choose how to pay</option>
+              <option value="ach">US bank account (ACH)</option>
+              <option value="card">Credit or debit card</option>
+            </select>
+          </label>
+          <label class="consent">
+            <input type="checkbox" id="accepted" required>
+            <span id="consent-text"></span>
+          </label>
+          <button type="submit" class="button blue" id="checkout" disabled>Continue to Stripe</button>
+        </form>
+        <p class="hint safety" id="stripe-note">You’ll review the total and confirm payment on Stripe. This page does not charge you or activate call routing.</p>
+      </div>
+    </section>
+    <p class="hint support">Questions about your agreement? <a href="mailto:randy@bookedradar.com">Email Randy</a>. Keep your private link to yourself.</p>
+  </div>
+</main>
+</body>
+</html>

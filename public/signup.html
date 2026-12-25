@@ -3,32 +3,161 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Start online | BookedRadar</title>
-  <meta name="description" content="Request a BookedRadar pilot online. Three required fields. Choose email-only follow-up or ask for a call.">
-  <style>
-    :root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#12213f;background:#f5f7fb}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}main{max-width:760px;margin:auto;padding:28px 20px 60px}.brand{font-weight:850;letter-spacing:.04em;color:inherit;text-decoration:none}.eyebrow{font-size:12px;letter-spacing:.1em;color:#365a94;font-weight:750;margin-top:40px}h1{font-size:clamp(32px,6vw,48px);line-height:1.08;letter-spacing:-.035em;margin:12px 0 16px}.intro{font-size:18px;line-height:1.55;color:#52617a;max-width:600px}.card{background:white;border:1px solid #dce3ee;border-radius:20px;padding:28px;margin-top:24px;box-shadow:0 10px 30px #12213f08}form{display:grid;gap:18px}label{display:grid;gap:7px;font-size:15px;font-weight:650}input,select,textarea,button{font:inherit}input,select,textarea{width:100%;border:1px solid #aebdd2;border-radius:9px;padding:12px;color:#12213f;background:white}input:focus,select:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:3px solid #9ac8ff;outline-offset:3px}.hint{font-size:13px;font-weight:400;color:#52617a;line-height:1.5}details{border-top:1px solid #e2e8f0;padding-top:18px}summary{cursor:pointer;font-size:14px;font-weight:650}.optional{display:grid;gap:16px;margin-top:16px}textarea{min-height:90px;resize:vertical}button{border:0;border-radius:10px;padding:15px 20px;background:#12213f;color:white;font-weight:750;cursor:pointer}button:disabled{opacity:.65;cursor:wait}.fine{font-size:13px;color:#52617a;line-height:1.55;margin:0}.fine a,.help a{color:#245c9f}.help{font-size:14px;line-height:1.6;margin:20px 0 0}.next{margin:28px 0}.next h2{font-size:22px}.next ol{padding-left:22px;display:grid;gap:12px;line-height:1.55;color:#52617a}.status{font-size:14px;line-height:1.6;color:#b33428}.success{border:1px solid #b9dccb;background:#eff9f4;border-radius:16px;padding:24px;line-height:1.6}.success h2{margin:0 0 12px;font-size:26px}.hp{position:absolute;left:-9999px}footer{border-top:1px solid #dce3ee;padding-top:18px;font-size:12px;color:#52617a;line-height:1.5}@media(max-width:430px){main{padding:22px 16px 40px}.card{padding:22px 18px}.eyebrow{margin-top:30px}}
-  </style>
+  <meta name="description" content="Try a sample AI call for your trade, estimate the value of missed calls and request a free BookedRadar pilot.">
+  <meta name="theme-color" content="#102541">
+  <meta name="referrer" content="no-referrer">
+  <title>Try your AI receptionist | BookedRadar</title>
+  <link rel="stylesheet" href="sales.css">
 </head>
 <body>
+<a class="skip" href="#pilot">Skip to the pilot form</a>
+<header>
+  <div class="wrap nav">
+    <a class="logo" href="#demo" aria-label="BookedRadar home">
+      <svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36" fill="none">
+        <path d="M33 17a15 15 0 1 1-14-14M27 18a9 9 0 1 1-9-9" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M18 18 29 6" stroke="#1762e1" stroke-width="3" stroke-linecap="round"/><circle cx="18" cy="18" r="4" fill="#1762e1"/>
+      </svg>Booked<span>Radar</span>
+    </a>
+    <nav aria-label="Sales">
+      <a href="#demo">Call demo</a><a href="#estimate">Missed call calculator</a><a href="#how">How it works</a>
+    </nav>
+    <a class="button dark" href="#pilot">Request free pilot</a>
+  </div>
+</header>
 <main>
-  <a class="brand" href="https://www.bookedradar.com/">◉ BOOKEDRADAR</a>
-  <p class="eyebrow">START ONLINE</p>
-  <h1>A simpler way to handle your next opportunity.</h1>
-  <p class="intro">Request a pilot in three short fields. This request does not activate service. We can work through the next steps by email. A sales call is your choice.</p>
-  <section class="card" id="pilot" aria-label="Pilot request">
-    <noscript><p>Please enable JavaScript for the form, or use the email option below to request your pilot.</p></noscript>
+  <section id="demo" class="stage">
+    <div class="wrap split">
+      <div class="intro">
+        <p class="kicker"><svg aria-hidden="true" viewBox="0 0 26 20"><path d="M2 8v4m5-9v14m6-16v18m5-14v10m6-7v4"/></svg> AI receptionist demo</p>
+        <h1>On a job?<br><span>We’ll pick up.</span></h1>
+        <p class="lead">When you can’t get to the phone, BookedRadar answers, asks about the job and gives your team the details to call back.</p>
+        <div class="pair">
+          <label>Your trade<select id="trade"><option>HVAC</option><option>Plumbing</option><option>Electrical</option><option>Roofing</option><option value="Other">Other</option></select></label>
+          <label>Business name <span class="optional-text">Optional</span><input id="shop" autocomplete="organization" maxlength="160" placeholder="Try your greeting"></label>
+        </div>
+        <div class="hero-actions">
+          <a class="button blue" href="#pilot">Request a free pilot <span aria-hidden="true">→</span></a>
+          <button class="button outline" id="phone-guide" type="button" aria-haspopup="dialog" hidden>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3H3.5C2 3 2 5 2.4 7A19 19 0 0 0 17 21.6c2 .4 4 .4 4-1.1V17l-5-2-2 2a18 18 0 0 1-7-7l2-2-2-5Z"/></svg>
+            Try by phone
+          </button>
+        </div>
+        <p class="hint intro-note">Up to 14 days or 25 calls. No card or sales call required.</p>
+      </div>
+      <div class="player" aria-label="Sample conversation">
+        <div class="player-top">
+          <div class="phone-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.1 3H4.5A1.5 1.5 0 0 0 3 4.6C3.4 14.1 9.9 20.6 19.4 21a1.5 1.5 0 0 0 1.6-1.5v-2a1.9 1.9 0 0 0-1.3-1.8l-3.4-1.1c-.7-.2-1.4 0-1.9.5l-1.5 1.5a14 14 0 0 1-5.5-5.5l1.5-1.5c.5-.5.7-1.2.5-1.9L8.1 4.3A2.1 2.1 0 0 0 6.1 3Z"/></svg></div>
+          <div class="scenario"><label for="scenario">Fictional call</label><select id="scenario" aria-label="Call scenario"><option>AC won’t cool</option></select></div>
+          <button type="button" id="audio" class="icon" aria-label="Mute demo" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="unmuted" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="muted" d="m16 9 6 6m-6 0 6-6"/></svg>
+          </button>
+        </div>
+        <div class="wave" id="wave" aria-hidden="true"></div>
+        <div class="speech" aria-live="polite" aria-atomic="true"><div class="speaker" id="speaker">BookedRadar</div><p id="spoken">Thanks for calling. I’m the AI receptionist. How can I help?</p></div>
+        <div class="playline">
+          <button class="button bright" id="play" type="button" disabled><span id="play-glyph" aria-hidden="true"></span><span id="play-text">Play sample</span></button>
+          <button class="link pale" type="button" id="transcript-button" aria-expanded="false" aria-controls="transcript">Read transcript</button>
+        </div>
+        <p class="audio-status" id="sound-status" role="status"></p>
+        <div id="transcript" class="detail" hidden></div>
+        <div class="dispatch" hidden id="dispatch">
+          <button class="ticket-toggle" id="ticket-button" type="button" aria-expanded="false" aria-controls="ticket">
+            <span class="note-copy">
+              <span class="micro">Sample callback note</span>
+              <strong id="note-job"></strong>
+              <span class="note-caller"><span id="note-name"></span> · <span id="note-window"></span></span>
+            </span>
+            <span class="chev" aria-hidden="true"></span>
+          </button>
+          <div id="ticket" hidden>
+            <dl></dl>
+            <small>Fictional example. Your team confirms any visit.</small>
+            <a class="link" id="note-cta" href="#pilot">Try this with my calls →</a>
+          </div>
+        </div>
+      </div>
+    </div>
+    <dialog id="phone-dialog" aria-labelledby="phone-heading">
+      <div class="dialog-top">
+        <p class="kicker">Phone demo</p>
+        <button id="phone-close" type="button" aria-label="Close phone demo" autofocus>×</button>
+      </div>
+      <h2 id="phone-heading">Try a call</h2>
+      <p class="hint" id="phone-direction">You’ll reach a sample business for your trade. Use fictional details and try saying something like this.</p>
+      <blockquote id="phone-prompt"></blockquote>
+      <a class="button blue" id="dial-demo"></a>
+      <p class="hint" id="dial-info">This opens your phone app. The demo uses a sample business name. Standard call rates may apply.</p>
+    </dialog>
+  </section>
+  <section id="estimate" class="section">
+    <div class="wrap split">
+      <div>
+        <p class="kicker">Missed call calculator</p>
+        <h2>What could those calls be worth?</h2>
+        <p class="lead">Think about last month. How many callers never reached your team? Use your numbers to see what even a few extra jobs could mean.</p>
+        <div class="numbers">
+          <label>Missed calls per month<input id="missed" type="number" min="0" max="100000" step="1" inputmode="numeric" value="20"></label>
+          <label>Average job value ($)<input id="value" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" value="350"></label>
+        </div>
+        <label class="rate">Share that could become new jobs <output id="rate-label" for="rate">25%</output><input type="range" id="rate" min="0" max="100" value="25" step="1"></label>
+      </div>
+      <div class="estimate-card">
+        <p class="micro">Potential monthly job revenue</p>
+        <output id="result" for="missed value rate" aria-live="polite">
+          <strong id="amount">$1,750</strong><span id="formula">20 missed calls × 25% = 5 jobs at $350 each</span>
+        </output>
+        <p class="hint">Illustrative gross revenue based on your inputs. Count only new jobs that are completed and paid. Costs and fees reduce what you keep.</p>
+        <a class="button blue" href="#pilot">Request my free pilot</a>
+      </div>
+    </div>
+  </section>
+  <section class="section pilot-area">
+    <div class="wrap split">
+      <div class="pitch" id="how">
+        <p class="kicker">How the pilot works</p>
+        <h2>Start with the calls you miss.</h2>
+        <p class="lead">Keep answering the calls you can. Let us cover one gap and see which callers turn into jobs.</p>
+        <ul class="benefits">
+          <li><strong>Pick one starting point.</strong><p>Cover calls after closing or catch the ones your team misses during the day.</p></li>
+          <li><strong>Try a test call first.</strong><p>Check your greeting, the questions we ask and who gets the callback note. You approve the setup before real calls start.</p></li>
+          <li><strong>See what came of each call.</strong><p>We review the requests with you. Your team tells us which led to booked work. The pilot stops at the limit.</p></li>
+        </ul>
+        <div class="faq">
+          <details><summary>What if I already have a receptionist?</summary><p>Your team can keep taking calls first. We’ll check with you how to route calls when everyone is tied up or the office is closed.</p></details>
+          <details><summary>Who decides what goes on my calendar?</summary><p>Your team does. The pilot collects the caller’s request and preferred timing. Your team confirms the appointment.</p></details>
+          <details><summary>When would I pay?</summary><p>BookedRadar charges no evaluation or provider fees for the agreed free pilot. Paid service requires a separate written agreement with the price and your approval.</p></details>
+        </div>
+        <a class="link" href="#pilot">Request a free pilot →</a>
+      </div>
+      <div class="card" id="pilot" aria-label="Pilot request">
+        <div id="form-intro">
+          <h2>Request a free pilot</h2>
+          <p>Get the caller’s name, job details and best time to call back. <a href="#demo">See a sample call</a></p>
+          <p>Up to <strong>14 days or 25 real calls</strong>, whichever comes first. No card or automatic subscription.</p>
+          <p class="help" id="email-option">Got our email? Reply <strong>PILOT</strong> or <a id="request-email" href="mailto:randy@bookedradar.com?subject=BookedRadar%20pilot%20request&amp;body=PILOT">email Randy</a>.</p>
+        </div>
+    <noscript><p>Use the email option above, or turn on JavaScript for the form.</p></noscript>
     <form id="pilot-request" hidden>
-      <label>Your name<input name="name" autocomplete="name" maxlength="120" required></label>
-      <label>Business name<input name="business" autocomplete="organization" maxlength="160" required></label>
-      <label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+      <label>Your name<input name="name" pattern=".*\S.*" autocomplete="name" maxlength="120" required></label>
+      <label>Business name<input name="business" pattern=".*\S.*" autocomplete="organization" maxlength="160" required></label>
+      <label>Email address<input name="email" type="email" pattern=".+@.+\..+" title="Enter an email address with a domain such as shop.example" autocomplete="email" maxlength="254" required></label>
       <label>How should we follow up?
         <select name="contactPreference" id="contact-preference">
           <option value="email">Email only — no sales call</option>
           <option value="phone">I’d prefer a phone call</option>
         </select>
       </label>
-      <label id="phone-field" hidden>Phone number<input name="phone" id="phone" type="tel" autocomplete="tel" maxlength="40" disabled><span class="hint">Only needed when you ask us to call.</span></label>
-      <details><summary>Add business details (optional)</summary><div class="optional">
+      <label id="phone-field" hidden>Phone number<input name="phone" id="phone" type="tel" pattern="[+\(\)0-9 .\-]{7,40}" title="Enter a phone number with area code" autocomplete="tel" maxlength="40" disabled><span class="hint">Only needed when you ask us to call.</span></label>
+      <div id="coverage-choice" role="group" aria-labelledby="coverage-label" hidden>
+        <span id="coverage-label">When do you miss calls? <span class="optional-text">Optional</span></span>
+        <div class="coverage-options">
+          <button id="coverage-after" type="button" value="After hours" aria-pressed="false">After hours</button>
+          <button id="coverage-busy" type="button" value="When our team is busy" aria-pressed="false">When busy</button>
+        </div>
+        <input type="hidden" name="pilotCoverage" disabled>
+      </div>
+      <details><summary><span id="detail-label">Add business details</span> (optional)</summary><div class="optional">
         <label>Your trade<select name="trade"><option value="">Choose later</option><option>HVAC</option><option>Plumbing</option><option>Electrical</option><option>Roofing</option><option>Multi-Trade Home Services</option><option>Other</option></select></label>
         <label>Service area<input name="serviceArea" maxlength="500" placeholder="Cities, counties or ZIP codes you serve"></label>
         <label>Business hours<input name="businessHours" maxlength="500" placeholder="For example: weekdays 8–5, emergency service after hours"></label>
@@ -39,10 +168,10 @@
         <p class="hint">You can leave these blank and share them by email later. Please do not include passwords, payment details or customer information. We confirm coverage and business rules with you before activation.</p>
       </div></details>
       <input class="hp" name="company_url" tabindex="-1" autocomplete="off" aria-hidden="true">
-      <button id="submit-request" type="submit">Request my pilot</button>
-      <p class="fine">All qualified businesses may apply for the free pilot. It runs for up to 14 days or 25 real calls, whichever comes first. No payment card is required. Starts depend on capacity, testing, onboarding and your approval. There is no automatic billing. Paid continuation requires a separate agreement.</p>
-      <p class="fine">By submitting, you ask BookedRadar to review your request and follow up by the method you chose. We use Wix CRM to manage your request. Read our <a href="https://www.bookedradar.com/privacy.html">Privacy notice</a> and <a href="https://www.bookedradar.com/terms.html">Website and pilot terms</a>.</p>
+      <button class="button blue" id="submit-request" type="submit">Request my free pilot</button>
       <div class="status" id="status" role="status" aria-live="polite"></div>
+      <p class="fine">For qualified shops, subject to capacity. We agree on coverage and test with you. You approve the setup before we take any live calls.</p>
+      <p class="fine">By submitting, you ask BookedRadar to review your request and follow up by the method you chose. We use Wix CRM to manage your request. <a href="https://www.bookedradar.com/privacy.html">Privacy</a> · <a href="https://www.bookedradar.com/terms.html">Pilot terms</a></p>
     </form>
     <section class="success" id="success" tabindex="-1" hidden>
       <h2>Request received.</h2>
@@ -50,11 +179,72 @@
       <p>Your request does not activate service. We’ll review your needs and available capacity with you. If the pilot is a fit, we’ll agree on the workflow and limits, complete onboarding and testing, and ask for your approval before activation.</p>
       <p>The pilot is free for up to 14 days or 25 real calls, whichever comes first. There is no automatic billing. Paid continuation requires your separate approval.</p>
     </section>
-    <p class="help">Prefer to email directly? Write to <a href="mailto:randy@bookedradar.com?subject=BookedRadar%20pilot%20request">randy@bookedradar.com</a> with your business name and what you’d like help with.</p>
+    <div id="offer-setup" hidden>
+      <strong>You’re done for now.</strong>
+      <p>Want to save a few emails? Share your hours and call instructions now, or wait until we get in touch.</p>
+      <button class="button blue" type="button" id="setup-open" hidden>Continue to setup</button>
+    </div>
+    <p class="help" id="receipt-help">Questions about your request? <a href="mailto:randy@bookedradar.com?subject=Question%20about%20my%20request">Email Randy</a>.</p>
+    <aside id="ad-choice" aria-label="Optional ad measurement" hidden>
+      <p class="fine">May Google use cookies and your ad click ID to measure this request? We leave your form answers out of the event. Your choice has no effect on your pilot. <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">How Google uses data</a></p>
+      <div class="actions">
+        <button class="button outline" type="button" id="ad-no">No thanks</button>
+        <button class="button outline" type="button" id="ad-yes">Allow measurement</button>
+      </div>
+    </aside>
+    <p class="fine" id="ad-choice-status" role="status" hidden></p>
+      </div>
+    </div>
   </section>
-  <section class="next"><h2>What happens next</h2><ol><li>We review your request and follow up by the method you chose.</li><li>Together we agree on one workflow, the human handoff and the free pilot limits.</li><li>We test the experience with you and ask for your approval before routing any live calls.</li></ol></section>
-  <footer>BookedRadar LLC · Free pilot for qualified businesses · Up to 14 days or 25 real calls, whichever comes first. Paid service or a change in scope requires a separate agreement.</footer>
+  <section class="section" id="setup" hidden>
+    <div class="wrap setup-wrap">
+      <p class="kicker">Business setup</p>
+      <h2 tabindex="-1" id="setup-title">How should we handle your calls?</h2>
+      <p class="lead">Tell us about your business. We’ll review these details with you before testing. Leave out passwords, billing details and customer information.</p>
+      <form id="setup-form" hidden>
+        <fieldset>
+          <legend>Contact for setup</legend>
+          <div class="numbers"><label>Your name<input name="first_name" maxlength="120" required autocomplete="name"></label><label>Business name<input name="business_name" required maxlength="160" autocomplete="organization"></label></div>
+          <div class="numbers"><label>Email<input name="email" type="email" pattern=".+@.+\..+" title="Enter an email address with a domain such as shop.example" maxlength="254" required autocomplete="email"></label><label>Follow up by<select name="contact_preference"><option value="email">Email only</option><option value="phone">Phone call</option></select></label></div>
+          <label id="setup-phone-field" hidden>Setup phone number<input name="phone" type="tel" pattern="[+\(\)0-9 .\-]{7,40}" title="Enter a phone number with area code" autocomplete="tel" maxlength="40" disabled></label>
+        </fieldset>
+        <fieldset>
+          <legend>Your business</legend>
+          <div class="numbers"><label>Trade<input name="business_type" required maxlength="120" placeholder="HVAC"></label><label>Service area<input name="service_area" required maxlength="500" placeholder="Cities or ZIP codes"></label></div>
+          <label>Regular business hours and time zone<input name="business_hours" maxlength="500" required placeholder="Monday to Friday, 8 am to 5 pm Central"></label>
+          <label>Main services<textarea name="services" maxlength="2000" required rows="2" placeholder="Repairs, tune-ups and installation"></textarea></label>
+        </fieldset>
+        <fieldset>
+          <legend>Calls and handoffs</legend>
+          <label>Which calls should we test first?<select name="coverage" required><option value="">Select coverage</option><option>When our team is busy</option><option>After hours</option><option>I'm not sure — recommend a setup</option></select></label>
+          <label>Direct US number for caller transfers<input name="urgent_contact" inputmode="tel" type="tel" required maxlength="40" placeholder="Area code and phone number"><span class="hint">One number, no extension. For transfer planning only, even when your follow-up preference is email.</span></label>
+          <button id="reuse-phone" class="link" type="button" hidden>Use my callback number for transfers</button>
+          <details><summary>Add urgent situations or instructions (optional)</summary>
+            <div class="optional">
+              <label>What needs urgent attention?<textarea name="urgent_definition" rows="2" maxlength="2000"></textarea></label>
+              <label>Other instructions<textarea name="anything_else" rows="2" maxlength="2000"></textarea></label>
+            </div>
+          </details>
+        </fieldset>
+        <input class="hp" name="company_url" aria-hidden="true" tabindex="-1" autocomplete="off">
+        <button type="submit" class="button blue">Review my answers</button>
+      </form>
+      <div id="setup-review" class="card" hidden>
+        <h3 tabindex="-1">Review your instructions</h3><dl id="setup-summary"></dl>
+        <p>We’ll save your answers in Wix CRM for review. This doesn’t activate service or start billing.</p>
+        <div class="actions"><button id="edit-setup" type="button" class="link">Edit answers</button><button id="send-setup" type="button" class="button blue">Submit for review</button></div>
+      </div>
+      <p id="setup-status" role="status" tabindex="-1"></p>
+      <div class="card" tabindex="-1" id="setup-saved" hidden>
+        <h3>Setup details received for review</h3><p id="next-message"></p>
+        <p>We’ll check coverage and test your handoff together. Wait for our confirmation before forwarding calls. The pilot needs your approval and has no automatic billing.</p>
+        <p>If you later agree to paid service, use the private link in your approved service order to review the price and continue to Stripe.</p>
+      </div>
+    </div>
+  </section>
 </main>
+<footer><div class="wrap"><span>BookedRadar LLC</span><a href="https://www.bookedradar.com/privacy.html">Privacy</a><a href="https://www.bookedradar.com/terms.html">Terms</a><a href="mailto:randy@bookedradar.com">Email Randy</a></div></footer>
 <script src="pilot-signup.js"></script>
+<script type="module" src="sales.js"></script>
 </body>
 </html>

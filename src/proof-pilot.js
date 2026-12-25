@@ -32,6 +32,10 @@ export function normalizeProofPilotInquiry(input = {}) {
   const variant = clean(input.variant, 40).toLowerCase().replace(/[^a-z0-9_-]/g, "") || "short_form";
   if (honeypot) return { ok: false, error: "invalid_submission" };
   if (!["pilot", "audit", "setup"].includes(inquiryType)) return { ok: false, error: "invalid_inquiry_type" };
+  const hasCoverage = inquiryType === "pilot" && Object.hasOwn(input, "pilotCoverage");
+  if (hasCoverage && !["After hours", "When our team is busy"].includes(input.pilotCoverage)) {
+    return { ok: false, error: "invalid_pilot_coverage" };
+  }
   if (inquiryType === "audit" && !auditReport) return { ok: false, error: "audit_report_required" };
   if (!name || !business) return { ok: false, error: "name_business_required" };
   if (!["email", "phone"].includes(contactPreference)) return { ok: false, error: "invalid_contact_preference" };
@@ -40,7 +44,19 @@ export function normalizeProofPilotInquiry(input = {}) {
   if (contactPreference === "phone" && !phone) return { ok: false, error: "phone_required_for_phone_followup" };
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: "invalid_email" };
   if (phone && !/^[+()\d\s.-]{7,40}$/.test(phone)) return { ok: false, error: "invalid_phone" };
-  return { ok: true, inquiry: { name, business, trade, email, phone, contactPreference, currentWorkflow, goal, website, serviceArea, businessHours, services, inquiryType, auditReport, source, variant, ...(setupAnswers ? { setupAnswers } : {}) } };
+  const inquiry = {
+    name, business, trade, email, phone, contactPreference, currentWorkflow, goal, website,
+    serviceArea, businessHours, services, inquiryType, auditReport, source, variant,
+  };
+  if (hasCoverage) inquiry.pilotCoverage = input.pilotCoverage;
+  if (setupAnswers) inquiry.setupAnswers = setupAnswers;
+  return { ok: true, inquiry };
+}
+
+function coverageNote(inquiry) {
+  return inquiry.inquiryType === "pilot" && inquiry.pilotCoverage
+    ? `Requested pilot coverage: ${inquiry.pilotCoverage}`
+    : "";
 }
 
 export function proofPilotLead(inquiry) {
@@ -57,6 +73,7 @@ export function proofPilotLead(inquiry) {
     notes: [
       `Business: ${inquiry.business}`,
       emailOnly ? "Contact preference: EMAIL ONLY — do not make setup or sales calls." : "Contact preference: PHONE — customer requested a call.",
+      coverageNote(inquiry),
       inquiry.website ? `Website: ${inquiry.website}` : "",
       inquiry.serviceArea ? `Service area: ${inquiry.serviceArea}` : "",
       inquiry.businessHours ? `Business hours: ${inquiry.businessHours}` : "",
@@ -93,7 +110,8 @@ export function proofPilotTaskLead(inquiry) {
     notes: [
       inquiry.contactPreference === "phone" ? "PHONE — customer requested a call." : "EMAIL ONLY — do not make setup or sales calls.",
       `Business: ${inquiry.business}`,
+      coverageNote(inquiry),
       "Full request and business answers are saved in this contact's notes.",
-    ].join("\n"),
+    ].filter(Boolean).join("\n"),
   };
 }

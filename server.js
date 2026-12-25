@@ -1,3 +1,4 @@
+import { createSalesDemoHandler } from "./src/sales-demo.js";
 import { createPostSaveResponse } from "./src/post-save-response.js";
 import { createCallLifecycle } from "./src/call-lifecycle.js";
 import { trackedRoutes } from "./src/tracked-routes.js";
@@ -516,6 +517,7 @@ billing = await createBilling({
   trackWork,
   tenantExists: tenantId => Boolean(registry.get(tenantId)),
   tenantProfile: tenantId => registry.get(tenantId)?.commercial?.serviceProfile || "",
+  tenantBusinessName: tenantId => registry.get(tenantId)?.businessName || "",
   defaultStateFile: path.join(
     path.dirname(STATE_FILE),
     billingMode === "live" ? "billing-live-state.json" : "billing-test-state.json"
@@ -530,6 +532,11 @@ routes.post('/stripe/webhook', (req, res) => billing
   ? billing.webhook(req, res)
   : res.status(503).json({ ok: false, error: 'billing_unavailable' }));
 if (billing) app.use('/api/v1/billing', billing.api);
+if (billing?.continuation) {
+  app.use('/api/v1/public/continuation', createRateLimiter({ windowMs: 60_000, max: 20 }), billing.continuation);
+}
+routes.post('/api/v1/public/sales-demo', createRateLimiter({ windowMs: 60_000, max: 12 }),
+  createSalesDemoHandler({ client: openai, model: WEB_CHAT_RESPONSE_MODEL }));
 console.log(JSON.stringify({
   event: "billing.package_prices.startup",
   enabled: Boolean(billing),
@@ -2146,7 +2153,18 @@ routes.post("/api/v1/public/proof-pilot", createRateLimiter({ windowMs: 60_000, 
       crm_contact_id: contact.contactId,
       task_id: task.taskId || null,
     }));
-    return res.status(201).json({ ok: true, message: "Thanks. BookedRadar will review your request and follow up." });
+    const receipt = { ok: true, message: "Thanks. BookedRadar will review your request and follow up." };
+    // Only a new, completed pilot may supply a destination. Never use a
+    // client-provided tag ID or turn a tracking configuration error into a failed signup.
+    const adsDestination = process.env.BOOKEDRADAR_ADS_PILOT_DESTINATION;
+    const { inquiryType, source, variant } = parsed.inquiry;
+    if (inquiryType === "pilot" && source === "google_search" &&
+        ["hvac", "plumbing", "electrical", "roofing", "home_services", "after_hours", "overflow", "missed_calls"].includes(variant) &&
+        req.body?.source === source && req.body?.variant === variant &&
+        typeof adsDestination === "string" && /^AW-\d{6,15}\/[A-Za-z0-9_-]{8,80}$/.test(adsDestination)) {
+      receipt.adsDestination = adsDestination;
+    }
+    return res.status(201).json(receipt);
   } catch (error) {
     // A provider timeout may occur after a write succeeded. Keep uncertain
     // captures reserved for review instead of creating duplicate notes/tasks.
