@@ -40,10 +40,81 @@ function estimate() {
   update();
 }
 
+// Published fictional calls. The MP3, caption times and callback note belong
+// together. Keep this path independent of form data and practice variants.
+const recordings = {
+  HVAC: {
+    shop: 'Demo HVAC', title: 'AC won’t cool', service: 'AC repair',
+    url: 'https://music.wixstatic.com/mp3/a357f9_c2c518a30a7a491c85331fb3e8ee8fef.mp3',
+    cues: [0.0, 4.03, 8.755, 11.515, 14.275, 15.685, 17.975, 20.455, 26.325],
+    request: 'My AC is running, but the air coming out is warm.',
+    question: 'Is the whole house warm, or just one room?',
+    reply: 'The whole place. It started this morning.',
+    notes: 'Whole home warm since this morning',
+  },
+  Plumbing: {
+    shop: 'Demo Plumbing & Drain', title: 'Slow kitchen drain', service: 'Kitchen drain service',
+    url: 'https://music.wixstatic.com/mp3/a357f9_ca88dcbcdf204caea22d664c5b325ac6.mp3',
+    cues: [0.0, 3.59, 7.545, 9.605, 12.345, 13.755, 16.045, 18.525, 24.395],
+    request: 'My kitchen sink takes forever to drain.',
+    question: 'Are any other drains running slowly?',
+    reply: 'Just the kitchen. The bathrooms are fine.',
+    notes: 'Kitchen only, bathrooms draining normally',
+  },
+  Electrical: {
+    shop: 'Demo Electric & Generator', title: 'Standby generator quote', service: 'Generator estimate',
+    url: 'https://music.wixstatic.com/mp3/a357f9_e94624bbc7c847b8a2281acc09d0d6a0.mp3',
+    cues: [0.0, 3.83, 7.835, 10.415, 14.125, 15.535, 17.825, 20.305, 26.175],
+    request: 'I’d like an estimate for a standby generator.',
+    question: 'What would you like to keep running during a power outage?',
+    reply: 'The fridge and the AC mostly. We don’t need the whole house.',
+    notes: 'Priorities are refrigeration and AC, partial coverage',
+  },
+  Roofing: {
+    shop: 'Demo Roofing & Storm', title: 'Shingles after a storm', service: 'Storm inspection',
+    url: 'https://music.wixstatic.com/mp3/a357f9_55a289450ee04197b93133b9c23815a8.mp3',
+    cues: [0.0, 3.47, 7.275, 9.195, 12.965, 14.375, 16.665, 19.145, 25.015],
+    request: 'I found shingles in the yard after the storm.',
+    question: 'Is any water getting into the house?',
+    reply: 'No, it’s dry inside. The missing shingles are over the porch.',
+    notes: 'Dry inside, missing shingles above porch',
+  },
+  Other: {
+    shop: 'Demo Home Services', title: 'Rental property repair', service: 'Gate repair',
+    url: 'https://music.wixstatic.com/mp3/a357f9_7a750825168d48c09e605a87c2493e74.mp3',
+    cues: [0.0, 3.47, 7.445, 8.895, 12.095, 13.505, 15.795, 18.275, 24.145],
+    request: 'The front gate at my rental property is stuck.',
+    question: 'Who can let the crew in?',
+    reply: 'My tenant can meet them on Fridays. Call me first.',
+    notes: 'Contact owner first, tenant available Fridays',
+  },
+};
+
+function recordedCall(industry) {
+  const sample = recordings[industry];
+  return {
+    title: sample.title, url: sample.url, cues: sample.cues,
+    turns: [
+      'Thanks for calling ' + sample.shop + '. How can I help you today?',
+      'Hi, this is Alex. ' + sample.request,
+      sample.question, sample.reply,
+      'What’s the service address?', '42 Willow Lane, in Beaumont.',
+      'And what’s the best number and time to call you back?',
+      '409-555-0146. Before three today, please.',
+      'Thanks, Alex. I’ve got 42 Willow Lane, and the number ending in 0146. You’d like a call before three today. Our office will confirm any visit.',
+    ].map((text, i) => ({ role: i % 2 ? 'caller' : 'agent', text })),
+    ticket: {
+      name: 'Alex', phone: '409-555-0146', location: '42 Willow Lane, Beaumont',
+      service: sample.service, window: 'Before 3 today', notes: sample.notes,
+    },
+  };
+}
+
 function samplePlayer() {
   const play = byId('play'), audio = byId('audio'), wave = byId('wave');
   const synth = window.speechSynthesis;
   const soundStatus = byId('sound-status');
+  const openRecording = byId('open-recording'), practice = byId('practice-toggle');
   const ticket = byId('ticket'), transcript = byId('transcript');
   const bars = Array.from({length:72}, (_, i) => {
     const bar = document.createElement('i');
@@ -57,8 +128,17 @@ function samplePlayer() {
   });
   const variants = new Map();
   let current, step = 0, playing = false, muted = false, timer, version = 0;
+  let recording;
   let ownsSpeech = false, voiceFailed = false;
-  const localVoices = () => synth?.getVoices?.().filter(v => v.localService && /^en[-_]/i.test(v.lang)) || [];
+  const practiceIndex = () => scenario.value === '1' ? 1 : 0;
+  function localVoices() {
+    try { return synth?.getVoices?.().filter(v => v.localService && /^en[-_]/i.test(v.lang)) || []; }
+    catch { return []; }
+  }
+  function speaker(turn) {
+    if (turn.role === 'caller') return 'Caller';
+    return current.url ? 'Marin · AI receptionist' : 'Receptionist · Practice';
+  }
 
   function toggle(block, show) {
     block.hidden = !show;
@@ -67,12 +147,17 @@ function samplePlayer() {
     if (block === transcript) trigger.textContent = show ? 'Hide transcript' : 'Read transcript';
   }
   function render(variant) {
-    current = demoCall(trade.value, business.value, scenario.selectedIndex, variant);
+    current = scenario.value === 'recording' ? recordedCall(trade.value)
+      : demoCall(trade.value, business.value, practiceIndex(), variant);
+    byId('call-mode').textContent = current.url ? 'Recorded sample' : 'Device voices';
+    practice.textContent = current.url ? 'Practice with device voices' : 'Back to Marin’s recording';
+    if (current.url) openRecording.href = current.url;
+    else openRecording.removeAttribute('href');
     transcript.replaceChildren();
     for (const turn of current.turns) {
       const p = document.createElement('p');
       const label = document.createElement('strong');
-      label.textContent = turn.role === 'agent' ? 'BookedRadar' : 'Caller';
+      label.textContent = speaker(turn);
       p.append(label, document.createTextNode(turn.text));
       transcript.append(p);
     }
@@ -89,7 +174,7 @@ function samplePlayer() {
   }
   function displayTurn() {
     const turn = current.turns[step];
-    byId('speaker').textContent = turn.role === 'agent' ? 'BookedRadar' : 'Caller';
+    byId('speaker').textContent = speaker(turn);
     byId('spoken').textContent = turn.text;
     bars.forEach((el, i) => el.classList.toggle('done', i / bars.length < step / current.turns.length));
   }
@@ -97,10 +182,68 @@ function samplePlayer() {
     playing = false;
     version++;
     clearTimeout(timer);
+    recording?.pause();
     if (ownsSpeech) synth.cancel();
     ownsSpeech = false;
     play.closest('.player').classList.remove('playing');
     byId('play-text').textContent = label;
+    soundStatus.textContent = '';
+  }
+  function complete() {
+    step = current.turns.length;
+    stop('Play again');
+    bars.forEach(el => el.classList.add('done'));
+    soundStatus.textContent = 'Call complete. See the callback details below.';
+    toggle(ticket, true);
+  }
+  function recordingStatus() {
+    soundStatus.textContent = muted ? 'Muted · Tap the speaker for sound' : 'Playing a fictional call with Marin';
+  }
+  function playRecording() {
+    const run = ++version;
+    const active = () => run === version && playing;
+    openRecording.hidden = true;
+    function failed() {
+      if (!active()) return;
+      stop('Retry sample');
+      recording = null;
+      step = 0;
+      displayTurn();
+      soundStatus.textContent = 'Audio unavailable. Read the transcript or open the recording directly.';
+      openRecording.hidden = false;
+    }
+    function waiting() {
+      if (!active()) return;
+      soundStatus.textContent = 'Loading recording…';
+      clearTimeout(timer);
+      timer = setTimeout(failed, 12000);
+    }
+    try {
+      // No media request until a visitor presses Play. Resume the same clip.
+      recording ??= new Audio(current.url);
+      recording.muted = muted;
+      recording.onwaiting = waiting;
+      recording.onerror = failed;
+      recording.onplaying = () => {
+        if (!active()) return;
+        clearTimeout(timer);
+        recordingStatus();
+      };
+      recording.ontimeupdate = () => {
+        if (!active()) return;
+        const next = current.cues.filter(t => recording.currentTime >= t).length - 1;
+        if (next >= 0 && step !== next) {
+          step = next;
+          displayTurn();
+        }
+      };
+      recording.onpause = () => {
+        if (active() && recording.paused && !recording.ended) stop('Resume call');
+      };
+      recording.onended = () => { if (active()) complete(); };
+      waiting();
+      recording.play()?.catch(failed);
+    } catch { failed(); }
   }
   function speak() {
     const run = ++version;
@@ -110,14 +253,8 @@ function samplePlayer() {
       if (run !== version || !playing) return;
       clearTimeout(timer);
       ownsSpeech = false;
-      if (++step < current.turns.length) {
-        speak();
-      } else {
-        stop('Play again');
-        bars.forEach(el => el.classList.add('done'));
-        soundStatus.textContent = 'Call complete. See the callback details below.';
-        toggle(ticket, true);
-      }
+      if (++step < current.turns.length) speak();
+      else complete();
     }
     const voices = localVoices();
     function captions() {
@@ -147,52 +284,66 @@ function samplePlayer() {
   }
   function choose() {
     stop('Play sample');
+    recording = null;
     step = 0;
-    soundStatus.textContent = '';
+    openRecording.hidden = true;
     toggle(ticket, false);
     toggle(transcript, false);
-    render(variants.get(trade.value + scenario.selectedIndex));
+    render(variants.get(trade.value + practiceIndex()));
   }
   function options() {
     const selected = pilot.elements.trade.value;
     byId('detail-label').textContent = selected ? selected + ' · Edit details' : 'Add business details';
-    scenario.replaceChildren(...[0,1].map(i => new Option(demoCall(trade.value, '', i).title, String(i))));
+    const recorded = document.createElement('optgroup'), exercises = document.createElement('optgroup');
+    recorded.label = 'Marin · Recorded sample';
+    recorded.append(new Option(recordings[trade.value].title, 'recording'));
+    exercises.label = 'Practice · Device voices';
+    exercises.append(...[0,1].map(i => new Option(demoCall(trade.value, '', i).title, String(i))));
+    scenario.replaceChildren(recorded, exercises);
     choose();
   }
   // Selection can arrive during the greeting. Never change an exchange in flight.
   async function personalize() {
-    const key = trade.value + scenario.selectedIndex;
+    const key = trade.value + practiceIndex();
     if (variants.has(key)) return;
     variants.set(key, null);
     try {
       const response = await fetch('/api/v1/public/sales-demo', {
         method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({trade:trade.value, scenario:scenario.selectedIndex}),
+        body:JSON.stringify({trade:trade.value, scenario:practiceIndex()}),
         signal:AbortSignal.timeout(4200),
       });
       if (!response.ok) return;
       const data = await response.json();
       if (data.ok && data.variant) {
         variants.set(key,data.variant);
-        if (key === trade.value + scenario.selectedIndex && step === 0) render(data.variant);
+        if (!current.url && key === trade.value + practiceIndex() && step === 0) render(data.variant);
       }
     } catch { /* The authored example remains available offline. */ }
   }
   play.addEventListener('click', () => {
     if (playing) return stop('Resume call');
     if (step >= current.turns.length) choose();
-    if (step === 0) personalize();
+    if (!current.url && step === 0) personalize();
     playing = true;
     play.closest('.player').classList.add('playing');
     byId('play-text').textContent = 'Pause';
-    speak();
+    if (current.url) playRecording();
+    else speak();
+  });
+  practice.addEventListener('click', () => {
+    scenario.value = current.url ? '0' : 'recording';
+    choose();
   });
   audio.addEventListener('click', () => {
     muted = !muted;
     voiceFailed = false;
     audio.setAttribute('aria-pressed', String(muted));
     audio.setAttribute('aria-label', muted ? 'Unmute demo' : 'Mute demo');
-    if (playing) {
+    if (recording) {
+      recording.muted = muted;
+      if (playing) recordingStatus();
+    } else if (playing) {
       stop('Resume call');
       play.click();
     }
@@ -201,7 +352,7 @@ function samplePlayer() {
   const dialog = byId('phone-dialog');
   phoneGuide.hidden = typeof dialog.showModal !== 'function';
   phoneGuide.addEventListener('click', () => {
-    const line = demoLine(trade.value, scenario.selectedIndex);
+    const line = demoLine(trade.value, practiceIndex());
     if (!line) return;
     if (playing) stop('Resume call');
     const dial = byId('dial-demo');
@@ -227,7 +378,7 @@ function samplePlayer() {
   }));
   business.addEventListener('input', () => {
     if (!pilot.hidden) pilot.elements.business.value = business.value;
-    choose();
+    if (!current.url) choose();
   });
   trade.addEventListener('change', () => {
     if (!pilot.hidden) pilot.elements.trade.value = trade.value;
@@ -237,14 +388,17 @@ function samplePlayer() {
     trade.value = demoTrades.includes(pilot.elements.trade.value) ? pilot.elements.trade.value : 'Other';
     options();
   });
-  pilot.elements.business.addEventListener('input', () => { business.value = pilot.elements.business.value; choose(); });
+  pilot.elements.business.addEventListener('input', () => {
+    business.value = pilot.elements.business.value;
+    if (!current.url) choose();
+  });
   scenario.addEventListener('change', choose);
   // Links may suggest a trade, never put a name, phone or email in a URL.
   const preset = new URLSearchParams(location.search).get('trade')?.toLowerCase();
   const chosen = demoTrades.find(t => t.toLowerCase() === preset);
   if (chosen) trade.value = pilot.elements.trade.value = chosen;
   options();
-  localVoices();
+  practice.hidden = false;
   play.disabled = false;
 }
 

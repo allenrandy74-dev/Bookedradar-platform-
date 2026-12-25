@@ -34,7 +34,7 @@
         <p class="lead">When you can’t get to the phone, BookedRadar answers, asks about the job and gives your team the details to call back.</p>
         <div class="pair">
           <label>Your trade<select id="trade"><option>HVAC</option><option>Plumbing</option><option>Electrical</option><option>Roofing</option><option value="Other">Other</option></select></label>
-          <label>Business name <span class="optional-text">Optional</span><input id="shop" autocomplete="organization" maxlength="160" placeholder="Try your greeting"></label>
+          <label>Business name <span class="optional-text">Optional</span><input id="shop" autocomplete="organization" maxlength="160" placeholder="For practice calls"></label>
         </div>
         <div class="hero-actions">
           <a class="button blue" href="#pilot">Request a free pilot <span aria-hidden="true">→</span></a>
@@ -48,18 +48,20 @@
       <div class="player" aria-label="Sample conversation">
         <div class="player-top">
           <div class="phone-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.1 3H4.5A1.5 1.5 0 0 0 3 4.6C3.4 14.1 9.9 20.6 19.4 21a1.5 1.5 0 0 0 1.6-1.5v-2a1.9 1.9 0 0 0-1.3-1.8l-3.4-1.1c-.7-.2-1.4 0-1.9.5l-1.5 1.5a14 14 0 0 1-5.5-5.5l1.5-1.5c.5-.5.7-1.2.5-1.9L8.1 4.3A2.1 2.1 0 0 0 6.1 3Z"/></svg></div>
-          <div class="scenario"><label for="scenario">Fictional call</label><select id="scenario" aria-label="Call scenario"><option>AC won’t cool</option></select></div>
+          <div class="scenario"><label for="scenario" id="call-mode">Recorded sample</label><select id="scenario" aria-label="Call scenario"><option value="recording">AC won’t cool</option></select></div>
           <button type="button" id="audio" class="icon" aria-label="Mute demo" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="unmuted" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="muted" d="m16 9 6 6m-6 0 6-6"/></svg>
           </button>
         </div>
         <div class="wave" id="wave" aria-hidden="true"></div>
-        <div class="speech" aria-live="polite" aria-atomic="true"><div class="speaker" id="speaker">BookedRadar</div><p id="spoken">Thanks for calling Demo HVAC. How can I help?</p></div>
+        <div class="speech" aria-live="polite" aria-atomic="true"><div class="speaker" id="speaker">Marin · AI receptionist</div><p id="spoken">Thanks for calling Demo HVAC. How can I help you today?</p></div>
         <div class="playline">
           <button class="button bright" id="play" type="button" disabled><span id="play-glyph" aria-hidden="true"></span><span id="play-text">Play sample</span></button>
           <button class="link pale" type="button" id="transcript-button" aria-expanded="false" aria-controls="transcript">Read transcript</button>
         </div>
         <p class="audio-status" id="sound-status" role="status"></p>
+        <a class="link pale" id="open-recording" hidden target="_blank" rel="noreferrer">Open the MP3</a>
+        <button class="link pale" type="button" id="practice-toggle" hidden>Practice with device voices</button>
         <div id="transcript" class="detail" hidden></div>
         <div class="dispatch" hidden id="dispatch">
           <button class="ticket-toggle" id="ticket-button" type="button" aria-expanded="false" aria-controls="ticket">

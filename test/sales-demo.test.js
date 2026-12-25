@@ -57,10 +57,12 @@ test('each trade uses its published inbound demo line, business greeting and two
   }
 });
 
-test('the signup page discloses the AI demo and shows its default greeting before scripts load', async () => {
+test('the signup page discloses the AI demo and shows the recorded greeting before scripts load', async () => {
   const page = await readFile(new URL('../public/signup.html', import.meta.url), 'utf8');
   assert.match(page, /AI receptionist demo/);
-  assert.ok(page.includes('<p id="spoken">' + demoCall('HVAC').turns[0].text + '</p>'));
+  assert.match(page, /Marin · AI receptionist/);
+  assert.ok(page.includes('<p id="spoken">Thanks for calling Demo HVAC. How can I help you today?</p>'));
+  assert.match(page, /Practice with device voices/);
   assert.equal(demoCall('__proto__').turns[0].text, 'Thanks for calling Demo Home Services. How can I help?');
 });
 
