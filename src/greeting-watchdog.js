@@ -43,7 +43,7 @@ export function createGreetingTurnGuard({ send, log, schedule = setTimeout, canc
 }
 
 /** Observes SIP playback, not text generation or response.created. */
-export function createGreetingWatchdog({ send, businessName, log, fallback,
+export function createGreetingWatchdog({ send, businessName, openingGreeting, log, fallback,
   timeoutMs = 4000, schedule = setTimeout, cancel = clearTimeout, now = Date.now }) {
   let timer, stopped = false, requested = false, retried = false, startedAt = now();
   let responseId = null;
@@ -56,7 +56,7 @@ export function createGreetingWatchdog({ send, businessName, log, fallback,
     send({ type: 'response.create', response: {
       output_modalities: ['audio'], tool_choice: 'none',
       metadata: { purpose: 'opening_greeting' },
-      instructions: `Say exactly: "Thank you for calling ${businessName}. How can I help you today?" Then stop and listen.`,
+      instructions: `Say exactly: "${openingGreeting || `Thank you for calling ${businessName}. How can I help you today?`}" Then stop and listen.`,
     }});
     arm();
   }

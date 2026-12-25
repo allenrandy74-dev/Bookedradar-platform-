@@ -1,3 +1,5 @@
+import { createSalesLine } from "./src/sales-line.js";
+import { discoverVoiceLine } from "./src/voice-line-discovery.js";
 import { createSalesDemoHandler } from "./src/sales-demo.js";
 import { createPostSaveResponse } from "./src/post-save-response.js";
 import { createCallLifecycle } from "./src/call-lifecycle.js";
@@ -355,6 +357,33 @@ const webChatStore = postgresStores?.webChat || new WebChatStore(WEB_CHAT_STATE_
 await webChatStore.load();
 
 const registry = await TenantRegistry.loadDirectory(TENANT_CONFIG_DIR);
+const salesConfig = {
+  accountSid: TWILIO_ACCOUNT_SID,
+  authToken: TWILIO_AUTH_TOKEN,
+  fromNumber: TWILIO_TRANSFER_SMS_FROM || TWILIO_VOICE_CALLER_ID,
+  lineNumber: (process.env.BOOKEDRADAR_SALES_LINE || "").trim(),
+  ownerNumber: (process.env.BOOKEDRADAR_SALES_OWNER || "").trim(),
+};
+const salesLine = createSalesLine({
+  registry, state, config: salesConfig,
+  enabled: voiceEnabled && providerAdaptersEnabledForStorage(postgresStores),
+  log: (event, fields) => console.log(JSON.stringify({ event, ...fields })),
+});
+if (salesConfig.lineNumber) {
+  const routed = !!salesLine.resolve(salesConfig.lineNumber);
+  console.log(JSON.stringify({ event: "sales.line", routed,
+    callbacks: routed && salesLine.session().tools.length === 1 }));
+}
+// Optional read-only setup check. No buying, routing or messaging on startup.
+if (voiceEnabled && process.env.BOOKEDRADAR_SALES_CHECK === "inventory" && providerAdaptersEnabledForStorage(postgresStores)) {
+  const demoNumbers = registry.list().filter(t => t.tenantId.startsWith("demo-"))
+    .flatMap(t => t.integrations?.phone?.inboundNumbers || []);
+  void discoverVoiceLine({
+    accountSid: TWILIO_ACCOUNT_SID, authToken: TWILIO_AUTH_TOKEN,
+    fromNumber: salesConfig.fromNumber, demoNumbers, messagingServiceSid: TWILIO_A2P_MESSAGING_SERVICE_SID,
+  }).then(report => console.log(JSON.stringify({ event: "sales.inventory", ...report })))
+    .catch(() => console.warn(JSON.stringify({ event: "sales.inventory", ok: false })));
+}
 const demoTenantForProvisioning = registry.get?.("demo-hvac") || registry.list().find(t => t.tenantId === "demo-hvac");
 const existingDemoNumberForProvisioning = demoTenantForProvisioning?.integrations?.phone?.inboundNumbers?.[0] || "";
 if (DEMO_NUMBER_PROVISION_MODE !== "off") {
@@ -1219,13 +1248,24 @@ async function attachSideband({
   };
   const transferHold = createTransferHold({ send: event => send(ws, event), log: voiceLog, restoreTurnDetection: CONVERSATION_TURN_DETECTION });
   const callerTurns = createCallerTurnTracker();
+  const sales = salesLine.forCall(tenant, callId);
   const postSaveResponse = createPostSaveResponse({ send: event => send(ws, event), log: voiceLog });
   const openingAudio = createOpeningAudioMonitor({ log: voiceLog });
   const greetingTurns = createGreetingTurnGuard({ send: event => send(ws, event), log: voiceLog });
+  // The information line has no human transfer authority or lead fallback.
+  const endSilentSalesCall = () => trackSidebandWork("sales_greeting_failure", async () => {
+    greetingTurns.release("greeting_fallback");
+    fallbackStarted = true;
+    send(ws, { type: "response.cancel" });
+    try { await hangupRealtimeCall({ apiKey: OPENAI_API_KEY, callId }); }
+    finally { ws.close(); }
+    return "sales_greeting_failed";
+  });
   let fallbackStarted = false;
   const greeting = createGreetingWatchdog({
+    openingGreeting: sales?.openingGreeting,
     businessName: tenant.businessName, send: event => send(ws, event), log: voiceLog,
-    fallback: () => trackSidebandWork("greeting_fallback", async () => {
+    fallback: sales ? endSilentSalesCall : () => trackSidebandWork("greeting_fallback", async () => {
       greetingTurns.release("greeting_fallback");
       fallbackStarted = true;
       send(ws, { type: "response.cancel" });
@@ -1264,18 +1304,19 @@ async function attachSideband({
       greeting.event(event);
       transferHold.event(event);
       callerTurns.event(event);
+      sales?.event(event);
       postSaveResponse.event(event);
 
 
       if (event.type === "response.output_audio_transcript.done") {
-        if (competitiveFeaturesForTenant(tenant).transcriptHistory) {
+        if (!sales && competitiveFeaturesForTenant(tenant).transcriptHistory) {
           await callHistory.addTurn(callId, {
             speaker: "assistant",
             text: event.transcript || "",
             itemId: event.item_id || "",
           });
         }
-        if (logTranscripts) {
+        if (!sales && logTranscripts) {
           console.log(JSON.stringify({
             event: "assistant.transcript",
             tenant_id: tenant.tenantId,
@@ -1287,14 +1328,14 @@ async function attachSideband({
       }
 
       if (event.type === "conversation.item.input_audio_transcription.completed") {
-        if (competitiveFeaturesForTenant(tenant).transcriptHistory) {
+        if (!sales && competitiveFeaturesForTenant(tenant).transcriptHistory) {
           await callHistory.addTurn(callId, {
             speaker: "caller",
             text: event.transcript || "",
             itemId: event.item_id || "",
           });
         }
-        if (logTranscripts) {
+        if (!sales && logTranscripts) {
           console.log(JSON.stringify({
             event: "caller.transcript",
             tenant_id: tenant.tenantId,
@@ -1321,6 +1362,17 @@ async function attachSideband({
           args = JSON.parse(toolCall.arguments || "{}");
         } catch {}
 
+        // Never let an information-line tool fall through to tenant actions.
+        if (sales) {
+          if (!toolCall.call_id || !event.response_id) return;
+          const current = () => callerTurns.canReply(origin);
+          const result = await sales.execute({ name: toolCall.name, args, current });
+          send(ws, { type: "conversation.item.create", item: {
+            type: "function_call_output", call_id: toolCall.call_id, output: JSON.stringify(result),
+          } });
+          if (current()) send(ws, { type: "response.create" });
+          return;
+        }
         if (toolCall.name === "ask_routine_callback") {
           if (!toolCall.call_id) return;
           const language = args?.language === "es" && competitiveFeaturesForTenant(tenant).languages.includes("es") ? "es" : "en";
@@ -1457,7 +1509,7 @@ async function handleIncomingCall(event) {
   const sipHeaders = event?.data?.sip_headers || [];
   const callerNumber = parseSipPhone(sipHeaders);
   const dialedNumber = parseDialedNumber(sipHeaders);
-  const tenant = registry.resolveByPhone(dialedNumber);
+  const tenant = registry.resolveByPhone(dialedNumber) ?? salesLine.resolve(dialedNumber);
 
   if (!tenant) {
     await callHistory.start(callId, {
@@ -1511,6 +1563,10 @@ async function handleIncomingCall(event) {
         dialedMasked: maskPhone(dialedNumber),
       });
     
+      if (salesLine.matches(tenant)) {
+        return { apiKey: OPENAI_API_KEY, callId, model: OPENAI_REALTIME_MODEL,
+          voice: OPENAI_VOICE, ...salesLine.session() };
+      }
       const businessContext = localBusinessContext(tenant);
       const returningCaller = await returningCallerContext({
         store: recoveryStore,

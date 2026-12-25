@@ -139,6 +139,15 @@ const cases = {
 
 export const demoTrades = Object.freeze(Object.keys(cases));
 
+// Public names match the five phone demos. Keep the tenant configurations private.
+const demoBusinesses = {
+  HVAC: 'Demo HVAC',
+  Plumbing: 'Demo Plumbing & Drain',
+  Electrical: 'Demo Electric & Generator',
+  Roofing: 'Demo Roofing & Storm',
+  Other: 'Demo Home Services',
+};
+
 // Public demo lines are separate from the fictional callers' callback numbers.
 const demoNumbers = {
   HVAC: '+14092574186',
@@ -173,14 +182,15 @@ export function demoCall(trade, business, scenario = 0, variant = null) {
   const company = typeof business === 'string'
     ? business.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu, ' ').replace(/\s+/gu, ' ').trim().slice(0, 100)
     : '';
-  const greeting = company ? 'Thanks for calling ' + company + (/[.!?]$/.test(company) ? '' : '.') : 'Thanks for calling.';
+  const shop = company || demoBusinesses[demoTrades.includes(trade) ? trade : 'Other'];
+  const greeting = 'Thanks for calling ' + shop + (/[.!?]$/.test(shop) ? '' : '.');
   const [ask, answer, notes] = call.questions[variant?.question === 1 ? 1 : 0];
   const { name, phone, location, service, urgency, window } = call;
   const address = [call.addressQuestion || 'What’s the service address?', location + '.'];
   const details = [ask, answer];
   const firstName = name.split(' ')[0];
   const turns = [
-    greeting + ' I’m the AI receptionist. How can I help?',
+    greeting + ' How can I help?',
     'Hi, it’s ' + name + '. ' + call.request,
     ...(variant?.first === 'details' ? [...details, ...address] : [...address, ...details]),
     'What’s the best callback number?',

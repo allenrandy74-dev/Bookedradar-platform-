@@ -95,7 +95,7 @@ async function incoming({stage,pilot=true}={}) {
  let accepts=0,rejects=0;
  const tenant={tenantId:'synthetic',commercial:{proofPilot:{...config,enabled:pilot}},policies:{}};
  const fail=step=>{if(stage===step)throw Error(step);};
- const deps={parseSipPhone:()=>'+14095550100',parseDialedNumber:()=>'+14095550101',registry:{resolveByPhone:()=>tenant},
+ const deps={parseSipPhone:()=>'+14095550100',parseDialedNumber:()=>'+14095550101',registry:{resolveByPhone:()=>tenant},salesLine:{matches:()=>false},
   callHistory:{start:async()=>fail('history'),mark:async()=>{},finish:async()=>{}},maskPhone:x=>x,
   callLifecycle:{end(){}},console:{log(){},error(){}},rejectRealtimeCall:async()=>{rejects++;},OPENAI_API_KEY:'synthetic',
   enforceProofPilotAdmission:async()=>({handled:false}),postgresStores:{pool:{}},state:{patchCall:async()=>fail('state')},
