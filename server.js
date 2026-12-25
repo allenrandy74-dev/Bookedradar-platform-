@@ -1246,12 +1246,13 @@ async function attachSideband({
       recordCallMilestone(callId, event, fields);
     }
   };
-  const transferHold = createTransferHold({ send: event => send(ws, event), log: voiceLog, restoreTurnDetection: CONVERSATION_TURN_DETECTION });
-  const callerTurns = createCallerTurnTracker();
   const sales = salesLine.forCall(tenant, callId);
+  const turnDetection = sales?.turnDetection ?? CONVERSATION_TURN_DETECTION;
+  const transferHold = createTransferHold({ send: event => send(ws, event), log: voiceLog, restoreTurnDetection: turnDetection });
+  const callerTurns = createCallerTurnTracker();
   const postSaveResponse = createPostSaveResponse({ send: event => send(ws, event), log: voiceLog });
   const openingAudio = createOpeningAudioMonitor({ log: voiceLog });
-  const greetingTurns = createGreetingTurnGuard({ send: event => send(ws, event), log: voiceLog });
+  const greetingTurns = createGreetingTurnGuard({ send: event => send(ws, event), log: voiceLog, turnDetection });
   // The information line has no human transfer authority or lead fallback.
   const endSilentSalesCall = () => trackSidebandWork("sales_greeting_failure", async () => {
     greetingTurns.release("greeting_fallback");

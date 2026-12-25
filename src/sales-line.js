@@ -1,4 +1,5 @@
 import { createSalesAlert } from './sales-alert.js';
+import { SPEECH_TURN_DETECTION } from './openai-call.js';
 import { SALES_GREETING, buildSalesInstructions, salesTools, parseOwnerCallback } from './sales-receptionist.js';
 
 const id = 'bookedradar-sales';
@@ -149,7 +150,7 @@ export function createSalesLine({
   const resolve = dialed => dialed === lineNumber && available() ? sales : null;
   function session() {
     const settings = { callbackEnabled: available() && alert.ready() };
-    return { instructions: buildSalesInstructions(settings), tools: salesTools(settings) };
+    return { instructions: buildSalesInstructions(settings), tools: salesTools(settings), turnDetection: SPEECH_TURN_DETECTION };
   }
   function forCall(tenant, callId) {
     if (!matches(tenant)) return null;
@@ -178,7 +179,7 @@ export function createSalesLine({
         return { ok: saved && result?.ok === true, saved };
       } catch { return reject('save_unconfirmed'); }
     }
-    return { openingGreeting: SALES_GREETING, event: gate.event, execute };
+    return { openingGreeting: SALES_GREETING, turnDetection: SPEECH_TURN_DETECTION, event: gate.event, execute };
   }
   return { resolve, matches, session, forCall };
 }
