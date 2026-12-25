@@ -15,7 +15,8 @@ main{max-width:1180px;margin:auto;padding:28px 18px 60px}.top{display:flex;justi
 </head>
 <body><main>
 <div class="top"><div><div class="eyebrow">BOOKEDRADAR OWNER BRIEF</div><div class="title">What needs attention<br><span class="accent">right now.</span></div><div class="muted">Revenue opportunities, operating activity and the next best follow-up view.</div></div><div id="status" class="muted">Ready</div></div>
-<div class="controls"><input id="tenant" value="demo-hvac" placeholder="Tenant ID"><input id="token" type="password" placeholder="Admin token"><button id="load">Refresh</button></div>
+<div class="controls"><input id="tenant" value="demo-hvac" placeholder="Tenant ID"><input id="token" type="password" placeholder="Admin token"><button id="load">Refresh</button><button id="pilotReport">Download pilot report</button></div>
+<p class="muted" id="pilotNote" role="status"></p>
 <section class="grid">
 <div class="card"><div class="label">New opportunities · 24h</div><div class="value" id="newOpp">—</div></div>
 <div class="card"><div class="label">Recovered · 24h</div><div class="value accent" id="recovered">—</div><div class="muted" id="recoveryNote"></div></div>
@@ -45,7 +46,34 @@ function clearResults(){
  $("recoveryNote").textContent="";$("coverage").textContent="Data unavailable; synthetic marker coverage has not been verified.";
  $("attention").className="attention empty";$("attention").textContent="Owner Brief data is unavailable.";
 }
-function invalidateResults(){requestVersion++;clearResults();$("status").textContent="Refresh required";}
+let reportVersion=0;
+function invalidateResults(){
+ requestVersion++;clearResults();$("status").textContent="Refresh required";
+ reportVersion++;$("pilotNote").textContent="";$("pilotReport").disabled=false;
+}
+$("pilotReport").onclick=async()=>{
+ const tenant=$("tenant").value.trim(),token=$("token").value.trim(),note=$("pilotNote");
+ if(!tenant||!token){note.textContent="Enter the tenant ID and admin token for this pilot.";return;}
+ const id=++reportVersion;
+ $("pilotReport").disabled=true;note.textContent="Preparing the pilot report…";
+ try{
+  const r=await fetch("/api/v1/proof-pilot/report?tenant="+encodeURIComponent(tenant),
+   {cache:"no-store",redirect:"error",headers:{Authorization:"Bearer "+token}});
+  if(id!==reportVersion)return;
+  if(!r.ok){
+   note.textContent=({401:"Check your admin token.",403:"Access denied.",404:"No pilot found for this tenant.",409:"The pilot is not ready for reporting."})[r.status]||"Pilot report unavailable. Try again later.";
+   return;
+  }
+  if(!r.headers.get("content-type")?.startsWith("text/html")||!r.headers.get("content-disposition")?.startsWith("attachment;"))throw new Error();
+  const file=await r.blob();
+  if(id!==reportVersion)return;
+  const link=document.createElement("a");
+  link.href=URL.createObjectURL(file);link.download="BookedRadar-pilot-report.html";
+  setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+  link.click();note.textContent="Open the downloaded report to print or save it as a PDF.";
+ }catch{if(id===reportVersion)note.textContent="Pilot report unavailable. Try again later.";}
+ finally{if(id===reportVersion)$("pilotReport").disabled=false;}
+};
 $("tenant").oninput=invalidateResults;$("token").oninput=invalidateResults;
 async function load(){
  const requestId=++requestVersion;clearResults();

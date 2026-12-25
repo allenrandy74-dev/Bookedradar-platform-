@@ -37,6 +37,38 @@ test("ongoing sales turns stay in context through pauses, corrections and callba
   }
 });
 
+test("fit questions follow a short answer and use the context the caller already gave", () => {
+  for (const opts of [{}, enabled]) {
+    const s = buildSalesInstructions(opts);
+    assert.match(s, /trade, staffing and problem/);
+    assert.match(s, /gap is unclear, answer first and ask one open-ended question/);
+    assert.match(s, /Skip the question if they’ve already told you/);
+    assert.match(s, /Never .*ask for contact details to assess fit/);
+    assert.match(s, /Your receptionist can still answer first/);
+    assert.match(s, /Never press for a decision, repeat an offer/);
+  }
+});
+
+test("a requested role-play stays fictional and separate from callback consent in both modes", () => {
+  for (const opts of [{}, enabled]) {
+    const s = buildSalesInstructions(opts);
+    assert.match(s, /role-play, label it fictional .*without a new greeting/);
+    assert.match(s, /Never collect real details, invoke a tool, confirm a visit or treat role-play as callback consent/);
+    assert.match(s, /Return to BookedRadar questions when the example ends/);
+    assert.match(s, /standard call rates may apply/);
+  }
+});
+
+test("forwarding depends on provider support, a tested handoff and customer approval", () => {
+  for (const opts of [{}, enabled]) {
+    const s = buildSalesInstructions(opts);
+    assert.match(s, /unanswered or after-hours calls, depending on their phone provider/);
+    assert.match(s, /test the handoff and get their approval before forwarding real calls/);
+    assert.match(s, /Do not advise forwarding a number now/);
+    assert.match(s, /For a pilot, the team confirms appointments/);
+  }
+});
+
 test("information mode is the strict default even for truthy nonboolean flags", () => {
   for (const opts of [undefined, {}, ...[false, "true", 1, {}, "false", null].map(callbackEnabled => ({ callbackEnabled }))]) {
     assert.deepEqual(salesTools(opts), []);

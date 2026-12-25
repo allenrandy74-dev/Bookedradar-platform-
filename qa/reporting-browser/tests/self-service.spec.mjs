@@ -188,6 +188,85 @@ for (const entry of ['dashboard', 'branded']) {
   });
 }
 
+test('Marin clips are opt-in, synchronized and independent of practice names and variants', async ({ page, journey }) => {
+  // Drive the media clock locally. No MP3 requests may leave this fixture.
+  await page.addInitScript(() => {
+    window.clips = [];
+    window.Audio = class {
+      constructor(src) { this.src = src; this.currentTime = 0; window.clips.push(this); }
+      async play() { this.paused = false; this.onplaying(); }
+      pause() { this.paused = true; this.onpause(); }
+    };
+  });
+  await journey.open(320);
+  await page.locator('#shop').fill('Synthetic QA');
+  const clips = [
+    ['HVAC', 8.755, 'Is the whole house warm, or just one room?', 'Whole home warm'],
+    ['Plumbing', 7.545, 'Are any other drains running slowly?', 'Kitchen only'],
+    ['Electrical', 7.835, 'What would you like to keep running during a power outage?', 'refrigeration and AC'],
+    ['Roofing', 7.275, 'Is any water getting into the house?', 'missing shingles above porch'],
+    ['Other', 7.445, 'Who can let the crew in?', 'tenant available Fridays'],
+  ];
+  for (const [i, [trade, cue, question, notes]] of clips.entries()) {
+    await page.locator('#trade').selectOption(trade);
+    await expect(page.locator('#scenario')).toHaveValue('recording');
+    await expect(page.locator('#speaker')).toContainText('Marin');
+    await expect(page.locator('#spoken')).toHaveText(demoCall(trade).turns[0].text.replace('help?', 'help you today?'));
+    await expect(page.locator('#transcript p')).toHaveCount(9);
+    await expect(page.locator('#transcript')).not.toContainText('Synthetic QA');
+    expect(await page.evaluate(() => window.clips.length)).toBe(i);
+    await page.locator('#play').click();
+    await page.evaluate(t => {
+      const clip = window.clips.at(-1);
+      clip.currentTime = t;
+      clip.ontimeupdate();
+    }, cue);
+    await expect(page.locator('#spoken')).toHaveText(question);
+    await page.locator('#audio').click();
+    expect(await page.evaluate(() => window.clips.at(-1).muted)).toBe(true);
+    await page.locator('#audio').click();
+    await page.locator('#play').click();
+    await expect(page.locator('#play-text')).toHaveText('Resume call');
+    await page.locator('#play').click();
+    expect(await page.evaluate(() => window.clips.at(-1).currentTime)).toBe(cue);
+    await page.evaluate(() => window.clips.at(-1).onended());
+    await expect(page.locator('#ticket')).toBeVisible();
+    for (const detail of ['Alex', '409-555-0146', '42 Willow Lane', 'Before 3 today', notes]) {
+      await expect(page.locator('#ticket')).toContainText(detail);
+    }
+    await fitsWidth(page);
+  }
+  const urls = await page.evaluate(() => window.clips.map(c => c.src));
+  expect(new Set(urls).size).toBe(clips.length);
+  for (const url of urls) expect(url).toMatch(/^https:\/\/music\.wixstatic\.com\/mp3\/a357f9_[a-f0-9]{32}\.mp3$/);
+  await page.locator('#practice-toggle').click();
+  await expect(page.locator('#call-mode')).toContainText('Device voices');
+  await expect(page.locator('#spoken')).toContainText('Synthetic QA');
+  await page.locator('#practice-toggle').click();
+  await expect(page.locator('#speaker')).toContainText('Marin');
+  expect(journey.posts).toEqual([]);
+});
+
+test('recording failure offers a transcript and matching direct MP3 without substituting a device voice', async ({ page, journey }) => {
+  await page.addInitScript(() => {
+    window.Audio = class {
+      constructor(src) { window.clipURL = src; }
+      async play() { throw new Error('offline'); }
+      pause() {}
+    };
+  });
+  await journey.open(390, '?trade=roofing');
+  await page.locator('#play').click();
+  await expect(page.locator('#play-text')).toHaveText('Retry sample');
+  await expect(page.locator('#open-recording')).toBeVisible();
+  await expect(page.locator('#open-recording')).toHaveAttribute('href', await page.evaluate(() => window.clipURL));
+  await page.locator('#transcript-button').click();
+  await expect(page.locator('#transcript')).toContainText('shingles in the yard');
+  await page.locator('#trade').selectOption('Plumbing');
+  await expect(page.locator('#open-recording')).toBeHidden();
+  expect(journey.posts).toEqual([]);
+});
+
 test('the callback summary and phone guide follow the selected case before playback', async ({ page, journey }) => {
   await journey.open(320);
   for (const [trade, scenario] of [['Plumbing', 1], ['Roofing', 0]]) {

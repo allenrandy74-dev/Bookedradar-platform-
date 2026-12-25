@@ -38,6 +38,8 @@ import {
 import { createWixContact, createWixFollowupTask, createWixInquiryNotes } from "./src/wix.js";
 import { normalizeProofPilotInquiry, proofPilotLead, proofPilotInquiryKey, proofPilotTaskLead } from "./src/proof-pilot.js";
 import { proofPilotStatus, proofPilotScorecard } from "./src/proof-pilot-control.js";
+import { createPilotReportHandler } from "./src/pilot-report.js";
+import { createVoicePreviewRouter } from "./src/voice-preview.js";
 import { enforceProofPilotAdmission, readProofPilotSnapshot, preparePilotCall } from "./src/proof-pilot-admission.js";
 import { GrowthMetricsStore, normalizeGrowthEvent } from "./src/growth-metrics.js";
 import { applyBookedRadarPublicCors } from "./src/public-site-cors.js";
@@ -294,6 +296,9 @@ function createRateLimiter({ windowMs = 60_000, max = 300 } = {}) {
 app.set("trust proxy", 1);
 app.use(securityHeaders);
 app.use("/api", createRateLimiter({ max: 600 }));
+app.use("/api/v1/public/voice-preview", createVoicePreviewRouter({
+  apiKey: OPENAI_API_KEY, getStores: () => postgresStores, trackWork,
+}));
 app.use("/openai/webhook", createRateLimiter({ max: 1200 }));
 
 // OpenAI signature verification requires raw JSON text.
@@ -2343,6 +2348,9 @@ routes.get("/api/v1/opportunities/:id/backfill-candidates", requireAdmin, requir
     return res.status(500).json({ ok: false, error: "backfill_candidate_query_failed" });
   }
 });
+
+routes.get("/api/v1/proof-pilot/report", requireAdmin, requireTenant,
+  createPilotReportHandler(postgresStores?.pool));
 
 routes.get("/api/v1/proof-pilot/status", requireAdmin, requireTenant, async (req, res) => {
   try {

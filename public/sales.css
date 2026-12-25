@@ -82,7 +82,8 @@ select{appearance:none;padding-right:42px;background-image:url("data:image/svg+x
 .scenario{min-width:0;flex:1}
 .scenario label,.speaker{font-size:.75rem;color:#a9c0dd}
 .scenario select{width:auto;max-width:100%;min-height:29px;margin:0 0 0 -2px;color:white;cursor:pointer;padding:1px 27px 1px 0;background-color:transparent;background-position:right 4px center;border:0;border-radius:0;font-weight:630;font-size:1.15rem;background-image:url("data:image/svg+xml,%3Csvg width='16' height='10' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M2 2L8 8L14 2' stroke='%23bcdaff' stroke-width='2' fill='none'/%3E%3C/svg%3E")}
-.scenario option{color:var(--ink);background:white}
+.scenario select{text-overflow:ellipsis}
+.scenario option,.scenario optgroup{color:var(--ink);background:white}
 .wave{height:90px;display:flex;align-items:center;justify-content:space-between;gap:3px;margin:16px 0;background:linear-gradient(90deg,transparent,#8ab6e03d,transparent) center / 100% 1px no-repeat}
 .wave i{border-radius:999px;width:4px;height:var(--amplitude);background:var(--tone)}
 .playing .wave i{animation:signal .72s ease-in-out infinite alternate;animation-delay:var(--delay)}
@@ -97,6 +98,10 @@ select{appearance:none;padding-right:42px;background-image:url("data:image/svg+x
 .pale{color:#e0eaff;font-size:.92rem;text-decoration-color:#94afd0}
 .audio-status{font-size:.83rem;color:#bdd1e9}
 .audio-status:not(:empty){margin-top:12px}
+#practice-toggle,#open-recording{display:flex;width:fit-content;align-items:center;min-height:40px;font-size:.86rem}
+#practice-toggle{color:#b6d4ee;font-weight:500}
+#practice-toggle:hover,#open-recording:hover{color:white}
+#transcript[hidden]+.dispatch{margin-top:5px}
 .dispatch{margin:23px 0 24px;background:#f4faff;color:var(--ink);border-radius:14px}
 .ticket-toggle{width:100%;padding:15px 19px;justify-content:start;text-align:left;gap:12px;border-radius:14px}
 .ticket-toggle:hover{background:#e4f2fe}
@@ -244,6 +249,10 @@ footer span{margin-right:auto;font-weight:680;color:var(--ink)}
  .coverage-options button{font-size:.86rem;gap:4px}
  dialog{padding:15px 20px 24px}
 }
+@media(max-width:389px),(min-width:771px) and (max-width:970px){
+ .phone-mark{display:none}
+ .scenario select{font-size:.875rem;letter-spacing:-.018em}
+}
 @media(max-width:369px){
  .nav .button{font-size:.75rem;padding:8px}.logo{font-size:1.05rem}
  .playline{gap:13px}.playline .button{padding:12px}.playline .link{font-size:.8rem}
@@ -256,6 +265,6 @@ footer span{margin-right:auto;font-weight:680;color:var(--ink)}
  #pilot{padding:16px}
  #pilot-request{gap:9px}
  #coverage-label .optional-text{font-size:.72rem;margin-left:1px}
- .scenario{flex-basis:0}.phone-mark{display:none}
+ .scenario{flex-basis:0}
 }
 @media(prefers-reduced-motion:reduce){.playing .wave i{animation:none}.button{transition:none}}
