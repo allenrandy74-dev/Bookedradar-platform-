@@ -4,13 +4,14 @@ import fs from "node:fs/promises";
 import vm from "node:vm";
 
 const script = await fs.readFile(new URL("../public/pilot-signup.js", import.meta.url), "utf8");
-function page(response = async () => Response.json({ ok: true }), timers = { setTimeout, clearTimeout }, search = "") {
-  const window = { dataLayer: [] };
+function page(response = async () => Response.json({ ok: true }, { status: 201 }), timers = { setTimeout, clearTimeout }, search = "", navigator = {}) {
+  const window = { dataLayer: [], navigator };
   const fields = new Map();
-  for (const id of ["pilot-request", "contact-preference", "phone-field", "phone", "submit-request", "status", "success", "confirmation"]) {
+  for (const id of ["pilot-request", "contact-preference", "phone-field", "phone", "submit-request", "status", "success", "confirmation", "ad-choice", "ad-no", "ad-yes", "ad-choice-status"]) {
     fields.set(id, { value: "", hidden: false, disabled: false, required: false, textContent: "", listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; }, focus() { this.focused = true; } });
   }
   fields.get("contact-preference").value = "email";
+  fields.get("ad-choice").hidden = true;
   fields.get("success").hidden = true;
   fields.get("success").dataset = {};
   const heading = { textContent: "Request received." };
@@ -24,7 +25,7 @@ function page(response = async () => Response.json({ ok: true }), timers = { set
       return Object.entries(data);
     }
   }
-  vm.runInNewContext(script, { window, location: { search }, URLSearchParams, AbortController, ...timers, document: { getElementById: id => fields.get(id) }, FormData, fetch: async (_url, options) => { requests.push(JSON.parse(options.body)); return response(options); } });
+  vm.runInNewContext(script, { window, location: { search, pathname: "/dashboard/signup.html", origin: "https://example.invalid", hash: "" }, URLSearchParams, AbortController, ...timers, document: { getElementById: id => fields.get(id) }, FormData, fetch: async (_url, options) => { requests.push(JSON.parse(options.body)); return response(options); } });
   return { fields, heading, requests, events: window.dataLayer, choose(value) { fields.get("contact-preference").value = value; fields.get("contact-preference").listeners.change(); }, submit() { return fields.get("pilot-request").listeners.submit({ preventDefault() {} }); } };
 }
 
@@ -202,5 +203,52 @@ test("search campaign groups carry fixed attribution exactly once without contac
     assert.equal(p.requests[0].source, "google_search");
     assert.equal(p.events.length, 1);
     assert.deepEqual({ ...p.events[0] }, { event: "br_pilot_request", source: "google_search", variant });
+  }
+});
+
+const paidQuery = "?utm_source=google&utm_medium=cpc&utm_campaign=us_search_pilot&variant=roofing&trade=roofing";
+const click = paidQuery + "&gclid=sampleId";
+const adsDestination = "AW-123456789/synthetic_test";
+
+test("only a 201 for a new request can offer a conversion", async () => {
+  for (const [status, duplicate] of [[200, false], [200, true], [201, true], [202, false], [409, false], [503, false]]) {
+    const p = page(async () => Response.json({ ok: true, duplicate, adsDestination }, { status }), undefined, click);
+    await p.submit();
+    assert.equal(p.events.length, 0);
+    assert.equal(p.fields.get("ad-choice").hidden, true);
+    if (status >= 202) assert.equal(p.fields.get("success").hidden, true);
+  }
+});
+
+test("optional measurement honors browser opt-outs and rejects ambiguous or untrusted URLs", async () => {
+  for (const [query, navigator, destination = adsDestination] of [
+    [click, { globalPrivacyControl: true }], [click, { doNotTrack: "1" }],
+    [""], [paidQuery], ["?gclid=synthetic"], [click + "&gclid=second"],
+    [click + "&variant=hvac"], [click + "&email=test%40example.invalid"],
+    [click.replace("sampleId", "test%40example.invalid")], [click + "&unknown=anything"],
+    [click, {}, "AW-123456789/invalid?test"], [click, {}, ""], [click, {}, null],
+  ]) {
+    const p = page(async () => Response.json({ ok: true, adsDestination: destination }, { status: 201 }), undefined, query, navigator);
+    await p.submit();
+    assert.equal(p.fields.get("success").hidden, false);
+    assert.equal(p.fields.get("ad-choice").hidden, true);
+    assert.equal(p.events.length, 1);
+    assert.equal(JSON.stringify(p.requests).includes("sampleId"), false);
+    assert.equal(JSON.stringify(p.events).includes("sampleId"), false);
+  }
+});
+
+test("supported clicks may opt in only after receipt and a changed privacy signal is respected", async () => {
+  for (const id of ["gclid", "gbraid", "wbraid"]) {
+    const navigator = {};
+    const p = page(async () => Response.json({ ok: true, adsDestination }, { status: 201 }),
+      undefined, paidQuery + "&" + id + "=sampleId&gad_source=1&gad_campaignid=123456789", navigator);
+    await p.submit();
+    assert.equal(p.fields.get("ad-choice").hidden, false);
+    navigator.globalPrivacyControl = true;
+    p.fields.get("ad-yes").listeners.click();
+    assert.equal(p.fields.get("ad-choice").hidden, true);
+    assert.equal(p.events.length, 1);
+    assert.equal(p.fields.get("success").hidden, false);
   }
 });

@@ -26,15 +26,76 @@ function campaignAttribution() {
   return { source: "google_search", variant };
 }
 
-// A future consent-aware tag can listen for this local event. No ad library,
-// cookie, external request or contact fields are needed to confirm a receipt.
-function recordNewRequest(attribution) {
+// No tag, cookie or third-party request is needed for signup. The optional
+// destination comes only from a new server receipt, never from the query.
+function recordNewRequest(attribution, destination) {
   try {
     window.dataLayer ??= [];
     window.dataLayer.push({ event: "br_pilot_request", ...attribution });
+    if (attribution.source === "google_search" && typeof destination === "string" &&
+        /^AW-\d{6,15}\/[A-Za-z0-9_-]{8,80}$/.test(destination) && measurableClick()) {
+      offerMeasurement(destination);
+    }
   } catch {
     // A broken tag must never change the submission outcome.
   }
+}
+
+// Google reads the page URL. Skip the tag entirely on unexpected parameters,
+// ambiguous labels or browser opt-outs. Never copy a click ID into the CRM.
+function measurableClick() {
+  if (window.navigator.globalPrivacyControl || window.navigator.doNotTrack === "1" ||
+      location.pathname !== "/dashboard/signup.html" || !location.origin.startsWith("https://") ||
+      !["", "#demo", "#estimate", "#how", "#pilot"].includes(location.hash)) return false;
+  const params = new URLSearchParams(location.search);
+  if (campaignAttribution().source !== "google_search") return false;
+  const labels = ["utm_source", "utm_medium", "utm_campaign", "variant"];
+  const ids = ["gclid", "gbraid", "wbraid"];
+  for (const [key, value] of params) {
+    if (params.getAll(key).length !== 1) return false;
+    if (labels.includes(key)) continue;
+    if (key === "trade" && ["hvac", "plumbing", "electrical", "roofing", "other"].includes(value)) continue;
+    if (["gad_source", "gad_campaignid"].includes(key) && /^\d{1,24}$/.test(value)) continue;
+    if (!ids.includes(key) || !/^[A-Za-z0-9_.-]{6,512}$/.test(value)) return false;
+  }
+  return ids.some(key => params.has(key));
+}
+
+function offerMeasurement(destination) {
+  const choice = document.getElementById("ad-choice");
+  const note = document.getElementById("ad-choice-status");
+  let decided = false;
+  function decide(allow) {
+    if (decided) return;
+    decided = true;
+    choice.hidden = true;
+    note.hidden = false;
+    note.textContent = "Ad measurement skipped.";
+    if (!allow) return;
+    try {
+      if (!measurableClick()) return;
+      const tagId = destination.split("/")[0];
+      function gtag() { window.dataLayer.push(arguments); }
+      gtag("consent", "default", { ad_storage: "denied", analytics_storage: "denied",
+        ad_user_data: "denied", ad_personalization: "denied" });
+      gtag("consent", "update", { ad_storage: "granted", ad_user_data: "granted" });
+      gtag("js", new Date());
+      gtag("config", tagId, { send_page_view: false, allow_enhanced_conversions: false,
+        allow_ad_personalization_signals: false, page_referrer: "" });
+      gtag("event", "conversion", { send_to: destination });
+      const script = document.createElement("script");
+      script.async = true;
+      script.referrerPolicy = "no-referrer";
+      script.src = "https://www.googletagmanager.com/gtag/js?id=" + tagId;
+      document.head.append(script);
+      note.textContent = "You allowed measurement of this request.";
+    } catch {
+      // Optional measurement cannot invalidate a receipt or replay a request.
+    }
+  }
+  document.getElementById("ad-no").addEventListener("click", () => decide(false));
+  document.getElementById("ad-yes").addEventListener("click", () => decide(true));
+  choice.hidden = false;
 }
 
 // Only these field errors are returned before the server reserves a request.
@@ -64,8 +125,8 @@ async function sendRequest(body) {
         if (response.status === 400 && result?.ok === false && corrections.has(result.error)) {
           return { correction: corrections.get(result.error) };
         }
-        if (!response.ok || result?.ok !== true) throw new Error("submission_not_confirmed");
-        return { result };
+        if (![200, 201].includes(response.status) || result?.ok !== true) throw new Error("submission_not_confirmed");
+        return { result, created: response.status === 201 && !result.duplicate };
       })(),
       new Promise((_, reject) => {
         timer = setTimeout(() => {
@@ -102,7 +163,7 @@ form.addEventListener("submit", async (event) => {
   submit.textContent = "Sending your request…";
   try {
     status.textContent = "";
-    const { result, correction } = await sendRequest(body);
+    const { result, correction, created } = await sendRequest(body);
     if (correction) {
       rejectedBody = serialized;
       const [field, message] = correction;
@@ -122,7 +183,7 @@ form.addEventListener("submit", async (event) => {
     form.hidden = true;
     success.hidden = false;
     success.focus();
-    if (!result.duplicate) recordNewRequest(attribution);
+    if (created) recordNewRequest(attribution, result.adsDestination);
   } catch {
     // Never offer another write while receipt of this request is unknown.
     receiptUncertain = true;

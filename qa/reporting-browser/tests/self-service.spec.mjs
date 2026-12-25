@@ -4,7 +4,7 @@ import { demoCall, demoLine } from '../../../public/demo-calls.js';
 import { normalizeProofPilotInquiry, proofPilotLead } from '../../../src/proof-pilot.js';
 import { publicAssets, signupPath, sourceContentType } from './public-network-policy.mjs';
 
-const origin = 'http://127.0.0.1:41525';
+const origin = 'https://127.0.0.1:41525';
 const adEntry = '?utm_source=google&utm_medium=cpc&utm_campaign=us_search_pilot&variant=hvac&trade=hvac&gclid=synthetic';
 const unknownEntry = '?utm_source=google&utm_medium=cpc&utm_campaign=us_search_pilot&variant=other%40example.invalid';
 const demoPath = '/api/v1/public/sales-demo';
@@ -91,7 +91,7 @@ async function pilot(page, journey, phone = false) {
     await form.locator('#contact-preference').selectOption('phone');
     await form.locator('#phone').fill(callback);
   }
-  journey.respond();
+  journey.respond(signupPath, { ok: true }, 201);
   await form.locator('#submit-request').click();
   await expect(page.locator('#success')).toBeFocused();
   await expect(page.locator('#request-email')).toBeHidden();
@@ -423,3 +423,51 @@ test('a duplicate pilot does not start setup or signal a new request', async ({ 
   await expect(page.locator('#setup-open')).toBeHidden();
   expect(await page.evaluate(() => window.dataLayer)).toBeUndefined();
 });
+
+for (const allow of [false, true]) {
+  test(`optional ad measurement after new receipt, allow=${allow}`, async ({ page, journey }) => {
+    // Intercept the script before insertion. The browser network guard still
+    // rejects all unexpected requests, including any real Google traffic.
+    await page.addInitScript(() => {
+      window.testTags = [];
+      const append = Element.prototype.append;
+      Element.prototype.append = function (...nodes) {
+        if (this === document.head && nodes[0]?.tagName === 'SCRIPT') {
+          window.testTags.push(nodes[0].src);
+          return;
+        }
+        return append.apply(this, nodes);
+      };
+    });
+    await journey.open(320, adEntry);
+    const form = page.locator('#pilot-request');
+    await expect(page.locator('#ad-choice')).toBeHidden();
+    await form.locator('[name=name]').fill(name);
+    await form.locator('[name=business]').fill(business);
+    await form.locator('[name=email]').fill(email);
+    const adsDestination = 'AW-123456789/test_only_label';
+    journey.respond(signupPath, { ok: true, adsDestination }, 201);
+    await form.locator('#submit-request').click();
+    await expect(page.locator('#ad-choice')).toBeVisible();
+    await expect(page.locator('#setup-open')).toBeVisible();
+    await fitsWidth(page);
+    expect(await page.evaluate(() => window.testTags)).toEqual([]);
+    await page.locator(allow ? '#ad-yes' : '#ad-no').click();
+    await expect(page.locator('#ad-choice')).toBeHidden();
+    await page.evaluate(() => document.getElementById('ad-yes').click());
+    const [tags, commands] = await page.evaluate(() => [
+      window.testTags, window.dataLayer.slice(1).map(args => Array.from(args))
+    ]);
+    expect(journey.posts).toHaveLength(1);
+    expect(tags).toEqual(allow ? ['https://www.googletagmanager.com/gtag/js?id=AW-123456789'] : []);
+    if (allow) {
+      expect(commands[0]).toMatchObject(['consent', 'default', { ad_storage: 'denied', ad_personalization: 'denied' }]);
+      expect(commands[1]).toEqual(['consent', 'update', { ad_storage: 'granted', ad_user_data: 'granted' }]);
+      expect(commands[3]).toMatchObject(['config','AW-123456789',{ send_page_view:false, allow_enhanced_conversions:false }]);
+      expect(commands.slice(4)).toEqual([['event','conversion',{ send_to: adsDestination }]]);
+      for (const data of [name, business, email, 'gclid', 'synthetic']) expect(JSON.stringify(commands)).not.toContain(data);
+    } else expect(commands).toEqual([]);
+    await page.locator('#setup-open').click();
+    await expect(page.locator('#setup-title')).toBeFocused();
+  });
+}
