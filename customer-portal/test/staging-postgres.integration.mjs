@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {requireDisposablePostgres} from './disposable-postgres.mjs';
 import {STAGING} from '../server/staging-config.mjs';
-import {setupStagingSchema} from '../server/staging-schema-setup.mjs';
-import {assertStagingSchemaReady} from '../server/staging-schema-readiness.mjs';
+import {setupStagingSchema,upgradeStagingCallbackSchema} from '../server/staging-schema-setup.mjs';
+import {assertStagingSchemaReady,stagingCatalogFingerprint,STAGING_MIGRATION_ID,STAGING_V1_DIGEST} from '../server/staging-schema-readiness.mjs';
+import {seedNewStagingSchema} from '../server/staging-synthetic-seed.mjs';
 import {activateStagingOwner} from '../server/staging-bind-owner.mjs';
 import {createStagingAuthStore} from '../server/staging-auth-store.mjs';
 import {createPostgresPortalStore} from '../server/postgres-store.mjs';
@@ -25,22 +27,61 @@ await test('staging auth against guarded disposable PostgreSQL 18, no Wix calls'
   // There is no equivalent override in any runtime module or environment setting.
   const wrapClient=client=>({query:(sql,args)=>sql==='SELECT current_database() AS name'?Promise.resolve({rows:[{name:STAGING.databaseName}]}):client.query(sql,args),release:broken=>client.release(broken)});
   const pool={query:(sql,args)=>sql==='SELECT current_database() AS name'?Promise.resolve({rows:[{name:STAGING.databaseName}]}):actual.query(sql,args),connect:async()=>wrapClient(await actual.connect())};
-  t.after(async()=>{try{if(created){await verifyActual();await actual.query('DROP SCHEMA bookedradar_portal_staging CASCADE');}}finally{await actual.end();}});
+  const clearFixture=async()=>{
+    if(!created)return;
+    await verifyActual();
+    await actual.query('DROP SCHEMA bookedradar_portal_staging CASCADE');
+    created=false;
+  };
+  t.after(async()=>{try{await clearFixture();}finally{await actual.end();}});
+  const failAt=statement=>({query:pool.query,connect:async()=>{
+    const client=await pool.connect();
+    return {release:client.release,query:(sql,args)=>sql.startsWith(statement)
+      ? client.query('SELECT 1/0') // Real PostgreSQL transaction error after DDL.
+      : client.query(sql,args)};
+  }});
   await t.test('failed migration rolls back all staging DDL and synthetic records',async()=>{
-    let failed=false;
-    const failingPool={query:pool.query,connect:async()=>{
-      const client=await pool.connect();
-      return {release:client.release,query:async(sql,args)=>{
-        if(sql.startsWith('INSERT INTO bookedradar_portal_staging.schema_version')){
-          failed=true;
-          return client.query('SELECT 1/0'); // Real PostgreSQL transaction error after DDL and seed.
-        }
-        return client.query(sql,args);
-      }};
-    }};
+    const failingPool=failAt('INSERT INTO bookedradar_portal_staging.schema_version');
     await assert.rejects(setupStagingSchema({config,pool:failingPool}),/division by zero/);
-    assert.equal(failed,true);
     assert.equal((await actual.query("SELECT 1 FROM pg_namespace WHERE nspname='bookedradar_portal_staging'")).rowCount,0);
+  });
+  await t.test('v1 callback upgrade is opt-in, atomic and preserves existing records without activation',async()=>{
+    const upgrade=(db=pool)=>upgradeStagingCallbackSchema({config,pool:db,acknowledgment:STAGING_MIGRATION_ID});
+    await assert.rejects(upgrade(),/staging_v1_required/);
+    const base=await readFile(new URL('../server/schema.sql',import.meta.url),'utf8');
+    const auth=await readFile(new URL('../server/schema.staging.sql',import.meta.url),'utf8');
+    assert.equal(hash(base+'\n'+auth),STAGING_V1_DIGEST);
+    const client=await actual.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(base.replace(/^BEGIN;\s*$/m,'').replace(/^COMMIT;\s*$/m,'').replaceAll('bookedradar_portal',config.schema));
+      await client.query(auth);
+      await seedNewStagingSchema(client);
+      await client.query("UPDATE bookedradar_portal_staging.inquiries SET status='closed',version=9 WHERE id='synthetic-inquiry-2'");
+      const catalog=await stagingCatalogFingerprint(client,config);
+      await client.query('INSERT INTO bookedradar_portal_staging.schema_version (version,origin,client_id,site_id,migration_digest,catalog_digest) VALUES (1,$1,$2,$3,$4,$5)',
+        [config.origin,config.wixClientId,config.wixSiteId,STAGING_V1_DIGEST,catalog]);
+      await client.query('COMMIT');
+      created=true;
+    }catch(error){await client.query('ROLLBACK');throw error;}
+    finally{client.release();}
+    await assert.rejects(assertStagingSchemaReady({config,pool}),/staging_schema_version_mismatch/);
+    await assert.rejects(setupStagingSchema({config,pool}),/staging_schema_version_mismatch/);
+    await actual.query('ALTER TABLE bookedradar_portal_staging.memberships ALTER COLUMN active SET DEFAULT true');
+    await assert.rejects(upgrade(),/staging_v1_required/);
+    await actual.query('ALTER TABLE bookedradar_portal_staging.memberships ALTER COLUMN active SET DEFAULT false');
+    await assert.rejects(upgrade(failAt('UPDATE bookedradar_portal_staging.schema_version SET migration_digest')),/division by zero/);
+    assert.equal((await actual.query('SELECT version FROM bookedradar_portal_staging.schema_version')).rows[0].version,1);
+    assert.equal((await actual.query("SELECT 1 FROM information_schema.columns WHERE table_schema='bookedradar_portal_staging' AND table_name='inquiries' AND column_name='callback_at'")).rowCount,0);
+    const result=await upgrade();
+    assert.equal(result.version,2);
+    assert.equal(result.created,false);
+    await assertStagingSchemaReady({config,pool});
+    const preserved=await actual.query("SELECT status,version::int AS version,callback_at FROM bookedradar_portal_staging.inquiries WHERE id='synthetic-inquiry-2'");
+    assert.deepEqual(preserved.rows,[{status:'closed',version:9,callback_at:null}]);
+    assert.equal((await actual.query('SELECT 1 FROM bookedradar_portal_staging.memberships WHERE active')).rowCount,0);
+    await assert.rejects(upgrade(),/staging_v1_required/);
+    await clearFixture();
   });
   const firstSetup=await setupStagingSchema({config,pool});created=true;assert.equal(firstSetup.created,true);
   await assertStagingSchemaReady({config,pool});
@@ -107,6 +148,7 @@ await test('staging auth against guarded disposable PostgreSQL 18, no Wix calls'
   });
   await run('readiness rejects changed columns and defaults without attempting repair',async()=>{
     for(const change of [
+      'ALTER TABLE bookedradar_portal_staging.inquiries DROP COLUMN callback_at',
       'ALTER TABLE bookedradar_portal_staging.notes ALTER COLUMN text TYPE varchar(1999)',
       'ALTER TABLE bookedradar_portal_staging.memberships ALTER COLUMN active SET DEFAULT true',
       'ALTER TABLE bookedradar_portal_staging.sessions DROP CONSTRAINT sessions_verified_binding',

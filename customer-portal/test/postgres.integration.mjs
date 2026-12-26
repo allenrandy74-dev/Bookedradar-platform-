@@ -38,7 +38,9 @@ await test('isolated PostgreSQL 18 portal persistence and authorization', { time
     } finally { await pool.end(); }
   });
   await assertDatabase();
-  const migration = await readFile(new URL('../server/schema.sql', import.meta.url), 'utf8');
+  const callbackDdl = await readFile(new URL('../server/schema.callback.sql', import.meta.url), 'utf8');
+  const migration = (await readFile(new URL('../server/schema.sql', import.meta.url), 'utf8'))
+    .replace(/^COMMIT;\s*$/m, () => callbackDdl + '\nCOMMIT;');
   assert.equal((await pool.query('SELECT 1 FROM pg_namespace WHERE nspname=$1', [schema])).rowCount, 0);
   // Use an explicitly held client so a failed migration can never return an
   // aborted/open transaction to the pool.
@@ -154,6 +156,25 @@ await test('isolated PostgreSQL 18 portal persistence and authorization', { time
     const reread = await request('GET', '/inquiries/same-id');
     assert.equal(reread.body.inquiry.notes[0].authorId, 'member-a');
     assert.equal(reread.body.inquiry.notes[0].text, 'Synthetic internal note');
+  });
+  await run('callback workflow survives a reread and closes atomically in one tenant', async () => {
+    const path = '/inquiries/same-id';
+    const callbackAt = '2026-12-26T17:30:00.000Z';
+    const update = await request('PATCH',path,{version:1,status:'in_progress',assigneeId:'member-a2',callbackAt});
+    assert.equal(update.status,200);
+    assert.equal((await request('GET',path)).body.inquiry.callbackAt,callbackAt);
+    assert.equal((await request('GET',path,undefined,tokenB)).body.inquiry.callbackAt,null);
+    assert.equal((await request('GET','/inquiries')).body.inquiries[0].callbackAt,callbackAt);
+    assert.equal((await request('POST',path+'/notes',{version:2,text:'Synthetic reminder'})).status,201);
+    assert.equal((await request('PATCH',path,{version:2,callbackAt:null})).status,409);
+    assert.equal((await store.getInquiry('tenant-a','same-id')).callbackAt,callbackAt);
+    for (const change of ["callback_at='2026-12-26T17:30:01Z'", "status='closed'", "callback_at='infinity'"]) {
+      await assert.rejects(pool.query(`UPDATE ${s}.inquiries SET ${change} WHERE tenant_id='tenant-a'`),{code:'23514'});
+    }
+    assert.equal((await request('PATCH',path,{version:3,status:'closed'})).status,200);
+    assert.equal((await store.getInquiry('tenant-a','same-id')).callbackAt,null);
+    const result=await pool.query(`SELECT fields FROM ${s}.audit_events WHERE tenant_id='tenant-a' ORDER BY version`);
+    assert.deepEqual(result.rows.map(r=>r.fields),[['status','assigneeId','callbackAt'],['note'],['status','callbackAt']]);
   });
   await run('concurrent and stale writes serialize without lost updates', async () => {
     const pair = await Promise.all([

@@ -2,6 +2,14 @@
 
 A responsive **synthetic-data preview**, plus an isolated **synthetic staging app** with managed identity, tenant-bound sessions and durable workflow storage. Synthetic staging acceptance was verified at `3f4430c5ce942ea00cfe8d47aa1203444f0925d9` on October 12, 2026. Real customer source ingestion remains inactive and unapproved. This new source/test-only ingestion candidate changes no existing runtime, auth, UI or provider behavior.
 
+## Callback queue for the staging portal
+
+The authenticated synthetic workspace adds an internal due time to each open inquiry. The next callback card shows who needs a call, what they called about and who owns it. **Callbacks** shows scheduled work in due order. **Mine** shows your open work, including unscheduled inquiries. **Unassigned** shows what still needs an owner.
+
+The queue covers up to 100 loaded inquiries. The clock updates on screen. Refresh to load team changes or when the snapshot expires. The portal does not place calls, send alerts or make appointments. The standalone preview below is unchanged.
+
+This code requires the [review-only v2 schema](SERVER_CONTRACT.md#callback-storage-and-upgrade). The previously tested staging version cannot run this build without a separate upgrade. No customer access or deployment is included.
+
 ## Try the preview
 
 From the repository root, with Node 22 or newer:
@@ -44,6 +52,7 @@ npm test --prefix customer-portal
 npm ci --prefix qa/reporting-browser
 (cd qa/reporting-browser && npx playwright install chromium)
 node customer-portal/qa/browser.mjs
+npm run test:browser:staging --prefix customer-portal
 ```
 
 Browser QA starts its own synthetic-only server; no production credentials or endpoints are used. It checks desktop and 320/375/390/768px layouts, focus/history, interrupted/error states, note escaping, duplicate-click protection, evidence wording and absence of external requests. Screenshots and results go to `customer-portal/qa/evidence/`. The local authoring executor could not launch Chromium, but the dedicated PR workflow subsequently ran the real browser suite successfully; see [exact-commit evidence](qa/README.md). A private hosted preview was published separately; its authentication is not the portal's production identity system.

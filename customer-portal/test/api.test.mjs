@@ -281,3 +281,67 @@ test('transaction session revocation fence denies a request admitted before logo
   assert.equal((await store.getInquiry('tenant-a','inquiry-a')).version,1);
   assert.equal(store.audits.length,0);
 });
+
+const reminder = '2026-12-26T17:30:00.000Z';
+test('callback is optional, durable across unrelated writes, clearable, and scoped to one inquiry and shop', async () => {
+  const {request,store} = setup();
+  const path = '/inquiries/same-id';
+  assert.equal((await request('GET',path)).body.inquiry.callbackAt,null);
+  const assigned = await request('PATCH',path,{version:1, status:'in_progress',assigneeId:'member-a2',callbackAt:reminder});
+  assert.equal(assigned.status,200);
+  assert.equal(assigned.body.inquiry.callbackAt,reminder);
+  assert.deepEqual(store.audits[0].fields,['status','assigneeId','callbackAt']);
+  assert.equal(JSON.stringify(store.audits).includes(reminder),false);
+  assert.equal((await store.getInquiry('tenant-b','same-id')).callbackAt,undefined);
+  assert.deepEqual((await request('GET','/inquiries')).body.inquiries.map(i=>i.callbackAt),[null,reminder]);
+  errorIs(await request('PATCH',path,{version:1,callbackAt:null}),409,'version_conflict');
+  errorIs(await request('PATCH',path,{version:2,callbackAt:reminder}),400,'no_change');
+  assert.equal((await request('POST',path+'/notes',{version:2,text:'Synthetic operator note'})).body.inquiry.callbackAt,reminder);
+  assert.equal((await request('PATCH',path,{version:3,assigneeId:null})).body.inquiry.callbackAt,reminder);
+  const cleared = await request('PATCH',path,{version:4,callbackAt:null});
+  assert.equal(cleared.body.inquiry.callbackAt,null);
+  assert.deepEqual(store.audits.at(-1).fields,['callbackAt']);
+  errorIs(await request('PATCH',path,{version:5,callbackAt:null}),400,'no_change');
+});
+
+test('a closed inquiry cannot have a reminder, and reopening does not resurrect it', async () => {
+  const {request,store} = setup();
+  const path = '/inquiries/inquiry-a';
+  assert.equal((await request('PATCH',path,{version:1,callbackAt:'2024-02-29T05:00:00.000Z'})).status,200);
+  errorIs(await request('PATCH',path,{version:2,status:'closed',callbackAt:reminder}),400,'callback_on_closed');
+  assert.equal((await request('PATCH',path,{version:2,status:'closed'})).body.inquiry.callbackAt,null);
+  assert.deepEqual(store.audits.at(-1).fields,['status','callbackAt']);
+  errorIs(await request('PATCH',path,{version:3,callbackAt:reminder}),400,'callback_on_closed');
+  assert.equal((await request('PATCH',path,{version:3,status:'in_progress'})).body.inquiry.callbackAt,null);
+  await request('PATCH',path,{version:4,status:'closed'});
+  assert.equal((await request('PATCH',path,{version:5,status:'in_progress',callbackAt:reminder})).body.inquiry.callbackAt,reminder);
+});
+
+test('callback requires a canonical UTC minute and a real calendar date', async () => {
+  const {request,store} = setup();
+  const path = '/inquiries/inquiry-a';
+  for(const callbackAt of [0,true,[],{},undefined,'','2026-12-26','2026-12-26T17:30','2026-12-26T17:30:00Z',
+    '2026-12-26T17:30:00.000+00:00','2026-12-26T17:30:32.000Z','2026-12-26T17:30:00.001Z',
+    '2026-12-26T17:30:00.000Z\n','2026-12-26T24:00:00.000Z','2026-02-29T17:30:00.000Z',
+    '0000-01-01T17:30:00.000Z','2026-04-31T17:30:00.000Z','2026-13-01T17:30:00.000Z']){
+    errorIs(await request('PATCH',path,{version:1,status:'in_progress',callbackAt}),400,'invalid_callback_at');
+  }
+  assert.equal(store.audits.length,0);
+  assert.equal((await store.getInquiry('tenant-a','inquiry-a')).version,1);
+  store.inquiries.get('tenant-a').get('inquiry-a').callbackAt = 'invalid';
+  errorIs(await request('GET',path),503,'data_unavailable');
+  errorIs(await request('GET','/inquiries'),503,'data_unavailable');
+});
+
+test('callback writes require an active operator and an atomic safe audit', async () => {
+  const {request,store} = setup();
+  const path = '/inquiries/inquiry-a';
+  const change = {version:1,callbackAt:reminder};
+  const viewer = setup({store,resolveSession:async()=>({...principal,memberId:'member-reader',userId:'user-reader'})});
+  errorIs(await viewer.request('PATCH',path,change),403,'read_only_membership');
+  errorIs(await request('PATCH','/inquiries/inquiry-b',change),404,'not_found');
+  store.failAudit=true;
+  errorIs(await request('PATCH',path,change),503,'portal_unavailable');
+  assert.equal((await request('GET',path)).body.inquiry.callbackAt,null);
+  assert.equal(store.audits.length,0);
+});

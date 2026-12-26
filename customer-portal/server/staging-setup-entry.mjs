@@ -1,7 +1,8 @@
 import http from 'node:http';
 import { stagingRuntimeConfig, STAGING_SERVICE } from './staging-runtime.mjs';
 
-export const STAGING_SETUP_ID = 'bookedradar-portal-staging-v1';
+import { STAGING_MIGRATION_ID } from './staging-schema-readiness.mjs';
+export const STAGING_SETUP_ID = STAGING_MIGRATION_ID;
 export function setupModeRequested(env = {}) {
   if (env.PORTAL_STAGING_SETUP === undefined || env.PORTAL_STAGING_SETUP === 'false') return false;
   if (env.PORTAL_STAGING_SETUP !== STAGING_SETUP_ID) throw new Error('portal_staging_setup_id_invalid');

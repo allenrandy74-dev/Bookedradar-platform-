@@ -1,6 +1,6 @@
 # Connected staging UI checks
 
-The separate `/portal` entrypoint uses `staging-index.html`, `staging-app.mjs`, `staging-styles.css`, the unchanged `styles.css`, and the shared same-origin `client.mjs`. It is served only by the explicitly enabled staging runtime. The five static preview files remain byte-for-byte identical to the frozen PR #105 candidate.
+The separate `/portal` entrypoint uses `staging-index.html`, `staging-app.mjs`, `staging-styles.css`, `callback-time.mjs`, the unchanged `styles.css`, and the shared same-origin `client.mjs`. It is served only by the explicitly enabled staging runtime. The five static preview files remain byte-for-byte identical to the frozen PR #105 candidate.
 
 ## Run
 
@@ -9,7 +9,10 @@ npm ci --prefix qa/reporting-browser
 (cd qa/reporting-browser && npx playwright install --with-deps chromium)
 node --test customer-portal/qa/staging-client.test.mjs
 node customer-portal/qa/staging-browser.mjs
+node customer-portal/qa/callback-browser.mjs
 ```
+
+The callback reminder suite covers due order, time zones, assignment, conflicting edits, clearing, incomplete dates, account boundaries and mobile layout. The separate sign-in callback checks below cover identity confirmation.
 
 The browser suite starts its own synthetic loopback harness. There is deliberately no remote URL option. It calls the real `createCustomerPortalService` against a test-only in-memory store, with synthetic sessions and fictional inquiries in two workspaces. It checks anonymous/session-loading gates; saved assignments, status and notes; server versions and audit effects; note escaping and duplicate-click suppression; draft isolation; history/focus; slow-response fencing; conflicts; uncertain-save reconciliation; stale snapshots; expiry clearing; viewer restrictions; loading/error/empty snapshots; cross-workspace rejection; account-switch isolation, focus revalidation and cross-tab auth-change clearing; CSRF logout and logout races; responsive layouts; and absence of external requests or browser-stored credentials.
 

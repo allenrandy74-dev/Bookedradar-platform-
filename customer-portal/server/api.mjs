@@ -1,3 +1,4 @@
+import { validCallbackAt } from './callback-at.mjs';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 
 export const API_PREFIX = '/api/customer-portal/v1';
@@ -46,6 +47,8 @@ function inquiryDto(row, tenantId) {
   assert(STATUSES.includes(row.status) && Number.isSafeInteger(row.version) && row.version > 0
     && Array.isArray(row.notes) && row.notes.length <= 1000, 503, 'data_unavailable');
   assert(row.assigneeId === null || validId(row.assigneeId), 503, 'data_unavailable');
+  const callbackAt = row.callbackAt ?? null;
+  assert(validCallbackAt(callbackAt) && !(row.status === 'closed' && callbackAt !== null), 503, 'data_unavailable');
   const text = (value, max) => { assert(cleanText(value, max), 503, 'data_unavailable'); return value; };
   const date = value => { assert(isoDate(value), 503, 'data_unavailable'); return value; };
   return {
@@ -56,7 +59,7 @@ function inquiryDto(row, tenantId) {
     summary: text(row.summary, 4000),
     source: text(row.source, 80),
     receivedAt: date(row.receivedAt), updatedAt: date(row.updatedAt),
-    status: row.status, assigneeId: row.assigneeId, version: row.version,
+    status: row.status, assigneeId: row.assigneeId, callbackAt, version: row.version,
     notes: row.notes.map(note => {
       assert(note.tenantId === tenantId && note.inquiryId === row.id && validId(note.id)
         && validId(note.authorId), 503, 'data_unavailable');
@@ -163,9 +166,10 @@ export function createCustomerPortalService({ resolveSession, store, allowedOrig
         return response(200, { ok: true, inquiry: inquiryDto(row, tenantId) });
       }
       assert((method === 'PATCH' && !match[2]) || (method === 'POST' && match[2]), 405, 'method_not_allowed');
-      const body = parsedBody(input.body, method === 'PATCH' ? ['version', 'status', 'assigneeId'] : ['version', 'text']);
+      const body = parsedBody(input.body, method === 'PATCH' ? ['version', 'status', 'assigneeId', 'callbackAt'] : ['version', 'text']);
       if (method === 'PATCH') {
-        assert(OWN(body, 'status') || OWN(body, 'assigneeId'), 400, 'empty_patch');
+        assert(OWN(body, 'status') || OWN(body, 'assigneeId') || OWN(body, 'callbackAt'), 400, 'empty_patch');
+        assert(!OWN(body, 'callbackAt') || validCallbackAt(body.callbackAt), 400, 'invalid_callback_at');
         assert(!OWN(body, 'status') || STATUSES.includes(body.status), 400, 'invalid_status');
         assert(!OWN(body, 'assigneeId') || body.assigneeId === null || validId(body.assigneeId), 400, 'invalid_assignee');
       } else {
@@ -197,6 +201,16 @@ export function createCustomerPortalService({ resolveSession, store, allowedOrig
               assert(assignee?.tenantId === tenantId && assignee.id === body.assigneeId && assignee.active === true && assignee.role === 'operator', 400, 'invalid_assignee');
             }
             if (body.assigneeId !== row.assigneeId) { next.assigneeId = body.assigneeId; changes.push('assigneeId'); }
+          }
+          // An omitted reminder survives unrelated saves. Closing clears it in
+          // the same versioned update, so reopening never revives a past reminder.
+          if (next.status === 'closed' || OWN(body, 'callbackAt')) {
+            const callbackAt = OWN(body, 'callbackAt') ? body.callbackAt : null;
+            assert(next.status !== 'closed' || callbackAt === null, 400, 'callback_on_closed');
+            if ((row.callbackAt ?? null) !== callbackAt) {
+              next.callbackAt = callbackAt;
+              changes.push('callbackAt');
+            }
           }
           assert(changes.length > 0, 400, 'no_change');
         } else {

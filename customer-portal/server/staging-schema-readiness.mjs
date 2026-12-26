@@ -1,8 +1,9 @@
 // Read-only readiness. Does not import a migration file or perform DDL.
 import { createHash } from 'node:crypto';
 import { assertStagingConfig, guardStagingPool } from './staging-config.mjs';
-export const STAGING_MIGRATION_ID='bookedradar-portal-staging-v1';
-export const STAGING_MIGRATION_DIGEST='aed0c480284f97405069eb19f8f0e57014e2c2453f1780088a9b85db1e8db8aa';
+export const STAGING_MIGRATION_ID='bookedradar-portal-staging-v2';
+export const STAGING_MIGRATION_DIGEST='66bd3eee9f6a90b267a354b9bb1cfd749c282732ec42731449a8db2af0edfe9c';
+export const STAGING_V1_DIGEST='aed0c480284f97405069eb19f8f0e57014e2c2453f1780088a9b85db1e8db8aa';
 const TABLES=['audit_events','auth_rate_limits','identity_binding_audit','identity_bindings','inquiries','login_browsers','login_discoveries','memberships','notes','oauth_flows','schema_version','sessions','tenants'];
 export async function stagingCatalogFingerprint(db,config){
   assertStagingConfig(config);
@@ -18,7 +19,7 @@ export async function stagingCatalogFingerprint(db,config){
 export async function assertStagingSchemaReady({config,pool}={}){
   assertStagingConfig(config);const db=guardStagingPool(pool,config);
   const row=(await db.query('SELECT version,origin,client_id,site_id,migration_digest,catalog_digest FROM bookedradar_portal_staging.schema_version WHERE singleton=true')).rows[0];
-  if(row?.version!==1||row.origin!==config.origin||row.client_id!==config.wixClientId||row.site_id!==config.wixSiteId||row.migration_digest!==STAGING_MIGRATION_DIGEST||!/^[a-f0-9]{64}$/.test(row.catalog_digest||''))throw new Error('staging_schema_version_mismatch');
+  if(row?.version!==2||row.origin!==config.origin||row.client_id!==config.wixClientId||row.site_id!==config.wixSiteId||row.migration_digest!==STAGING_MIGRATION_DIGEST||!/^[a-f0-9]{64}$/.test(row.catalog_digest||''))throw new Error('staging_schema_version_mismatch');
   if(await stagingCatalogFingerprint(db,config)!==row.catalog_digest)throw new Error('staging_schema_shape_mismatch');
-  return {ok:true,schema:config.schema,version:1};
+  return {ok:true,schema:config.schema,version:2};
 }
