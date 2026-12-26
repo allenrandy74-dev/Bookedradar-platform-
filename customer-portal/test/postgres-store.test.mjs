@@ -54,7 +54,7 @@ test('transaction locks memberships and inquiries, CAS updates workflow columns 
   const update = f.calls.find(call => call.sql.startsWith('UPDATE'));
   assert.match(update.sql, /WHERE tenant_id=\$1 AND id=\$2 AND version=\$7/);
   assert.doesNotMatch(update.sql, /customer_name|contact_|provider|revenue/);
-  assert.deepEqual(update.values, ['tenant-a', 'inquiry-a', 'in_progress', null, 2, now, 1, null]);
+  assert.deepEqual(update.values, ['tenant-a', 'inquiry-a', 'in_progress', null, 2, now, 1, null, null]);
   assert.equal(f.calls.at(-1).sql, 'COMMIT');
   assert.equal(f.released, false);
 });
@@ -145,4 +145,26 @@ test('only canonical callback minutes reach storage and each change must be audi
   await assert.rejects(update(now,'closed',['status','callbackAt']),/callback_on_closed/);
   await assert.rejects(update(now,'in_progress',['status']),/audit_fields_mismatch/);
   await update(now,'in_progress',['status','callbackAt']);
+});
+
+test('store requires separate paid confirmation on transition and binds no confirmation to SQL',async()=>{
+  const update=async (patch,confirmation,fields=['jobOutcome'])=>{
+    const f=fixture();
+    await f.store.transaction('tenant-a',async tx=>{
+      const row=await tx.getInquiry('inquiry-a');
+      await tx.saveInquiry({...row,version:2,...patch},confirmation);
+      await tx.appendAudit({tenantId:'tenant-a',inquiryId:'inquiry-a',id:'audit-a',actorId:'member-a',userId:'user-a',action:'inquiry.updated',fields,previousVersion:1,version:2,occurredAt:now,requestId:'00000000-0000-4000-8000-000000000001'});
+    });
+    return f;
+  };
+  const paid={jobOutcome:'paid'},confirmation={paidInvoiceChecked:true};
+  await assert.rejects(update({jobOutcome:'other'}),/invalid_job_outcome/);
+  await assert.rejects(update(paid),/paid_invoice_check_required/);
+  await assert.rejects(update(paid,{paidInvoiceChecked:false}),/paid_invoice_check_required/);
+  await assert.rejects(update({...paid,...confirmation}),/unexpected_paid_invoice_check/);
+  await assert.rejects(update({jobOutcome:'reached'},confirmation),/unexpected_paid_invoice_check/);
+  await assert.rejects(update(paid,confirmation,['status']),/audit_fields_mismatch/);
+  const f=await update(paid,confirmation);
+  assert.deepEqual(f.saved,['tenant-a','inquiry-a','new',null,2,now,1,null,'paid']);
+  assert.doesNotMatch(JSON.stringify(f.calls),/invoice/i);
 });

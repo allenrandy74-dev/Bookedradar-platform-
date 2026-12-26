@@ -38,9 +38,10 @@ await test('isolated PostgreSQL 18 portal persistence and authorization', { time
     } finally { await pool.end(); }
   });
   await assertDatabase();
+  const outcomeDdl = await readFile(new URL('../server/schema.outcome.sql', import.meta.url), 'utf8');
   const callbackDdl = await readFile(new URL('../server/schema.callback.sql', import.meta.url), 'utf8');
   const migration = (await readFile(new URL('../server/schema.sql', import.meta.url), 'utf8'))
-    .replace(/^COMMIT;\s*$/m, () => callbackDdl + '\nCOMMIT;');
+    .replace(/^COMMIT;\s*$/m, () => callbackDdl + '\n' + outcomeDdl + '\nCOMMIT;');
   assert.equal((await pool.query('SELECT 1 FROM pg_namespace WHERE nspname=$1', [schema])).rowCount, 0);
   // Use an explicitly held client so a failed migration can never return an
   // aborted/open transaction to the pool.
@@ -175,6 +176,42 @@ await test('isolated PostgreSQL 18 portal persistence and authorization', { time
     assert.equal((await store.getInquiry('tenant-a','same-id')).callbackAt,null);
     const result=await pool.query(`SELECT fields FROM ${s}.audit_events WHERE tenant_id='tenant-a' ORDER BY version`);
     assert.deepEqual(result.rows.map(r=>r.fields),[['status','assigneeId','callbackAt'],['note'],['status','callbackAt']]);
+  });
+  await run('shop-specific outcomes persist without automatic workflow or invoice data', async () => {
+    const path='/inquiries/same-id';
+    const callbackAt='2026-12-27T18:30:00.000Z';
+    assert.equal((await request('PATCH',path,{version:1,status:'in_progress',assigneeId:'member-a2',callbackAt,jobOutcome:'booked'})).status,200);
+    const report={version:2,jobOutcome:'paid'};
+    assert.equal((await request('PATCH',path,report)).body.error,'paid_invoice_check_required');
+    assert.equal((await request('PATCH',path,{...report,paidInvoiceChecked:true})).status,200);
+    const saved=(await request('GET',path)).body.inquiry;
+    assert.equal(saved.status,'in_progress');
+    assert.equal(saved.callbackAt,callbackAt);
+    assert.equal(saved.jobOutcome,'paid');
+    assert.equal(Object.hasOwn(saved,'paidInvoiceChecked'),false);
+    assert.equal((await request('GET','/inquiries')).body.inquiries[0].jobOutcome,'paid');
+    assert.equal((await request('GET',path,undefined,tokenB)).body.inquiry.jobOutcome,null);
+    assert.equal((await request('PATCH',path,{version:2,jobOutcome:null})).status,409);
+    assert.equal((await request('POST',path+'/notes',{version:3,text:'Synthetic'})).body.inquiry.jobOutcome,'paid');
+    assert.equal((await request('PATCH',path,{version:4,status:'closed'})).body.inquiry.jobOutcome,'paid');
+    await assert.rejects(pool.query(`UPDATE ${s}.inquiries SET job_outcome='unknown' WHERE tenant_id='tenant-a'`),{code:'23514'});
+    assert.equal((await request('PATCH',path,{version:5,jobOutcome:null})).body.inquiry.status,'closed');
+    assert.equal((await store.getInquiry('tenant-a','same-id')).jobOutcome,null);
+    const result=await pool.query(`SELECT fields FROM ${s}.audit_events WHERE tenant_id='tenant-a' ORDER BY version`);
+    assert.deepEqual(result.rows.map(r=>r.fields),[
+      ['status','assigneeId','callbackAt','jobOutcome'],['jobOutcome'],['note'],['status','callbackAt'],['jobOutcome'],
+    ]);
+  });
+  await run('concurrent outcome reports do not overwrite a newer version',async()=>{
+    const path='/inquiries/same-id';
+    const pair=await Promise.all([
+      request('PATCH',path,{version:1,jobOutcome:'paid',paidInvoiceChecked:true}),
+      request('PATCH',path,{version:1,jobOutcome:'not_booked'}),
+    ]);
+    assert.deepEqual(pair.map(r=>r.status).sort(),[200,409]);
+    const winner=pair.find(r=>r.status===200).body.inquiry;
+    assert.equal((await store.getInquiry('tenant-a','same-id')).jobOutcome,winner.jobOutcome);
+    assert.equal((await pool.query(`SELECT 1 FROM ${s}.audit_events WHERE tenant_id='tenant-a'`)).rowCount,1);
   });
   await run('concurrent and stale writes serialize without lost updates', async () => {
     const pair = await Promise.all([

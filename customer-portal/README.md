@@ -6,9 +6,15 @@ A responsive **synthetic-data preview**, plus an isolated **synthetic staging ap
 
 The authenticated synthetic workspace adds an internal due time to each open inquiry. The next callback card shows who needs a call, what they called about and who owns it. **Callbacks** shows scheduled work in due order. **Mine** shows your open work, including unscheduled inquiries. **Unassigned** shows what still needs an owner.
 
-The queue covers up to 100 loaded inquiries. The clock updates on screen. Refresh to load team changes or when the snapshot expires. The portal does not place calls, send alerts or make appointments. The standalone preview below is unchanged.
+The queue covers up to 100 loaded inquiries. The clock updates on screen. Refresh to load team changes or when the snapshot expires. An on-screen alert flags assigned callbacks due in the visible inbox. If the snapshot is stale, refresh to confirm who owns the call. The sample dialer displays fictional numbers only. The portal never places a call, sends a notification or makes an appointment. The standalone preview below is unchanged.
 
-This code requires the [review-only v2 schema](SERVER_CONTRACT.md#callback-storage-and-upgrade). The previously tested staging version cannot run this build without a separate upgrade. No customer access or deployment is included.
+## Team-reported job results
+
+Use **What happened?** when saving a workflow to report a callback attempt, a conversation, a booking, a paid invoice or no job. Recording a paid result requires an explicit invoice check. Closing a task alone cannot mark a job paid. Choose **No result recorded** to clear a mistake. Choose a different result to correct it.
+
+The summary links to booked inquiries, inquiries marked paid, and closed inquiries missing a result. Each count covers only loaded records. These are staff reports. BookedRadar does not check invoices, deduplicate across inquiries by invoice, collect money or establish whether the service caused a sale.
+
+This code requires the [review-only v3 schema](SERVER_CONTRACT.md#callback-storage-and-upgrade). The previously tested staging version cannot run this build without a separate upgrade. No customer access or deployment is included.
 
 ## Try the preview
 

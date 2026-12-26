@@ -39,9 +39,10 @@ await test('disposable PostgreSQL source ingestion, fencing and audit', { timeou
   await assertDatabase();
   for (const schema of [sourceSchema, portalSchema]) assert.equal((await pool.query('SELECT 1 FROM pg_namespace WHERE nspname=$1', [schema])).rowCount, 0);
   const sourceDdl = await readFile(new URL('../../db/postgres-schema.sql', import.meta.url), 'utf8');
+  const outcomeDdl = await readFile(new URL('../server/schema.outcome.sql', import.meta.url), 'utf8');
   const callbackDdl = await readFile(new URL('../server/schema.callback.sql', import.meta.url), 'utf8');
   const portalDdl = (await readFile(new URL('../server/schema.sql', import.meta.url), 'utf8'))
-    .replace(/^COMMIT;\s*$/m, () => callbackDdl + '\nCOMMIT;');
+    .replace(/^COMMIT;\s*$/m, () => callbackDdl + '\n' + outcomeDdl + '\nCOMMIT;');
   const ingestionDdl = await readFile(new URL('../server/schema.source-ingestion.sql', import.meta.url), 'utf8');
   async function migrate(sql, schema) {
     const client = await pool.connect();
@@ -473,7 +474,7 @@ await test('disposable PostgreSQL source ingestion, fencing and audit', { timeou
   await run('known ineligibility hides detail and notes atomically and invalidates old drafts on restore',async()=>{
     await importer.importInquiry({opportunityId:'opp-a',expectedVersion:null});
     await pool.query(`INSERT INTO ${dst}.notes(tenant_id,inquiry_id,id,author_id,text,created_at) VALUES($1,'opp-a','retained-note','operator-a','Synthetic retained note',clock_timestamp())`,[tenantId]);
-    const reminder = await portalService(portalRequest('PATCH','/inquiries/opp-a',{version:1,callbackAt:'2026-12-26T17:30:00.000Z',status:'in_progress',assigneeId:'operator-a'}));
+    const reminder = await portalService(portalRequest('PATCH','/inquiries/opp-a',{version:1,callbackAt:'2026-12-26T17:30:00.000Z',status:'in_progress',assigneeId:'operator-a',jobOutcome:'reached'}));
     assert.equal(reminder.status,200);
     const c=sourceRecords().contact;c.synthetic=true;
     await pool.query(`UPDATE ${src}.recovery_contacts SET payload=$1 WHERE tenant_id=$2`,[c,tenantId]);
@@ -496,6 +497,7 @@ await test('disposable PostgreSQL source ingestion, fencing and audit', { timeou
     assert.equal(restored.kind,'restored');assert.equal(restored.version,4);
     const shown=await visibleStore.getInquiry(tenantId,'opp-a');assert.equal(shown.status,'in_progress');assert.equal(shown.assigneeId,'operator-a');assert.equal(shown.notes[0].text,'Synthetic retained note');
     assert.equal(shown.callbackAt,'2026-12-26T17:30:00.000Z');
+    assert.equal(shown.jobOutcome,'reached');
     assert.equal((await portalService(portalRequest('PATCH','/inquiries/opp-a',{version:2,status:'in_progress'}))).status,409,'Pre-quarantine draft must not replay after restoration');
     const transitions=(await pool.query(`SELECT state,previous_version,version FROM ${dst}.source_visibility_audit ORDER BY revision`)).rows;
     assert.deepEqual(transitions.map(a=>[a.state,a.previous_version,a.version]),[['active',null,'1'],['quarantined','2','3'],['active','3','4']]);

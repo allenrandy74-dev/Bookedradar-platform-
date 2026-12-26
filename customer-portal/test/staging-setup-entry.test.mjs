@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { STAGING_SETUP_ID, setupModeRequested, runStagingSetupMode, createSetupMaintenanceHandler } from '../server/staging-setup-entry.mjs';
-import { upgradeStagingCallbackSchema } from '../server/staging-schema-setup.mjs';
+import { upgradeStagingOutcomeSchema } from '../server/staging-schema-setup.mjs';
 import { STAGING_ORIGIN, STAGING_SERVICE, STAGING_DATABASE, STAGING_DATABASE_HOST } from '../server/staging-runtime.mjs';
 const env = () => ({ PORTAL_STAGING_SETUP: STAGING_SETUP_ID, PORTAL_STAGING_ENABLED: 'true', PRIVATE_VOICE_LAB: 'true', RENDER_SERVICE_NAME: STAGING_SERVICE,
   PORTAL_STAGING_ORIGIN: STAGING_ORIGIN, PRIVATE_VOICE_LAB_DATABASE_HOST: STAGING_DATABASE_HOST,
@@ -19,11 +19,13 @@ test('setup requires exact migration opt-in before opening a database', async ()
   }
   assert.equal(pools, 0);
 });
-test('v1 setup cannot trigger v2, and upgrades require their own explicit opt-in', async () => {
-  assert.equal(STAGING_SETUP_ID, 'bookedradar-portal-staging-v2');
-  assert.throws(() => setupModeRequested({ PORTAL_STAGING_SETUP: 'bookedradar-portal-staging-v1' }), /setup_id_invalid/);
-  for (const acknowledgment of [undefined, 'true', 'bookedradar-portal-staging-v1']) {
-    await assert.rejects(upgradeStagingCallbackSchema({ acknowledgment }), /callback_migration_opt_in_required/);
+test('older opt-ins cannot trigger v3, and upgrades require their own explicit opt-in', async () => {
+  assert.equal(STAGING_SETUP_ID, 'bookedradar-portal-staging-v3');
+  for (const id of ['bookedradar-portal-staging-v1', 'bookedradar-portal-staging-v2']) {
+    assert.throws(() => setupModeRequested({ PORTAL_STAGING_SETUP: id }), /setup_id_invalid/);
+  }
+  for (const acknowledgment of [undefined, 'true', 'bookedradar-portal-staging-v1', 'bookedradar-portal-staging-v2']) {
+    await assert.rejects(upgradeStagingOutcomeSchema({ acknowledgment }), /outcome_migration_opt_in_required/);
   }
 });
 test('setup completes and closes existing connection before maintenance can serve', async () => {

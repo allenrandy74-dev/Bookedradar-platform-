@@ -345,3 +345,84 @@ test('callback writes require an active operator and an atomic safe audit', asyn
   assert.equal((await request('GET',path)).body.inquiry.callbackAt,null);
   assert.equal(store.audits.length,0);
 });
+
+test('reported job outcomes are editable and clearable independently of workflow and reminders', async () => {
+  const {request,store}=setup();
+  const path='/inquiries/same-id';
+  assert.equal((await request('GET',path)).body.inquiry.jobOutcome,null);
+  const first=await request('PATCH',path,{version:1,status:'in_progress',callbackAt:reminder,assigneeId:'member-a2',jobOutcome:'no_answer'});
+  assert.equal(first.status,200);
+  assert.deepEqual(store.audits[0].fields,['status','assigneeId','callbackAt','jobOutcome']);
+  assert.deepEqual((await request('GET','/inquiries')).body.inquiries.map(row=>row.jobOutcome),[null,'no_answer']);
+  assert.equal((await store.getInquiry('tenant-b','same-id')).jobOutcome,undefined);
+  let version=2;
+  for(const jobOutcome of ['reached','booked','paid','not_booked',null]) {
+    const result=await request('PATCH',path,{version,jobOutcome,...(jobOutcome==='paid'?{paidInvoiceChecked:true}:{})});
+    assert.equal(result.status,200);
+    const row=result.body.inquiry;
+    assert.equal(row.version,++version);
+    assert.equal(row.jobOutcome,jobOutcome);
+    assert.equal(row.status,'in_progress');
+    assert.equal(row.assigneeId,'member-a2');
+    assert.equal(row.callbackAt,reminder);
+    assert.deepEqual(store.audits.at(-1).fields,['jobOutcome']);
+    assert.doesNotMatch(JSON.stringify([row,await store.getInquiry('tenant-a','same-id'),store.audits]),/paidInvoiceChecked|invoiceId|invoiceAmount/);
+  }
+  assert.doesNotMatch(JSON.stringify(store.audits),/booked|paid|reached|no_answer/);
+  errorIs(await request('PATCH',path,{version,jobOutcome:null}),400,'no_change');
+});
+
+test('only explicitly reporting paid requires a fresh, literal true invoice check', async () => {
+  const {request,store}=setup();
+  const path='/inquiries/inquiry-a';
+  const report={version:1,jobOutcome:'paid'};
+  errorIs(await request('PATCH',path,report),400,'paid_invoice_check_required');
+  for(const paidInvoiceChecked of [false,'true',1,null,[],{},undefined]) {
+    errorIs(await request('PATCH',path,{...report,paidInvoiceChecked}),400,'paid_invoice_check_required');
+  }
+  for(const update of [{},{status:'closed'},{jobOutcome:null},{jobOutcome:'booked'}]) {
+    for(const paidInvoiceChecked of [true,false]) {
+      errorIs(await request('PATCH',path,{version:1,...update,paidInvoiceChecked}),400,'unexpected_paid_invoice_check');
+    }
+  }
+  for(const key of ['invoiceId','invoiceAmount','amount','providerPaymentId']) {
+    errorIs(await request('PATCH',path,{...report,paidInvoiceChecked:true,[key]:'test'}),400,'unknown_field');
+  }
+  errorIs(await request('POST',path+'/notes',{version:1,text:'Synthetic',paidInvoiceChecked:true}),400,'unknown_field');
+  assert.equal(store.audits.length,0);
+  assert.equal((await request('PATCH',path,{...report,paidInvoiceChecked:true})).body.inquiry.status,'new');
+  errorIs(await request('PATCH',path,{version:2,status:'closed',jobOutcome:'paid'}),400,'paid_invoice_check_required');
+  assert.equal((await request('PATCH',path,{version:2,status:'closed'})).body.inquiry.jobOutcome,'paid');
+  assert.equal((await request('POST',path+'/notes',{version:3,text:'Synthetic note'})).body.inquiry.jobOutcome,'paid');
+  assert.equal((await request('PATCH',path,{version:4,jobOutcome:'not_booked'})).body.inquiry.status,'closed');
+  assert.equal((await request('PATCH',path,{version:5,status:'in_progress'})).body.inquiry.jobOutcome,'not_booked');
+});
+
+test('invalid job outcomes never reach storage, and malformed stored outcomes fail closed', async () => {
+  const {request,store}=setup();
+  const path='/inquiries/inquiry-a';
+  for(const jobOutcome of [true,1,{},['paid'],undefined,'',' paid','PAID','unknown','closed','not-booked','booked ']) {
+    errorIs(await request('PATCH',path,{version:1,status:'closed',jobOutcome}),400,'invalid_job_outcome');
+  }
+  assert.equal(store.audits.length,0);
+  store.inquiries.get('tenant-a').get('inquiry-a').jobOutcome='other';
+  errorIs(await request('GET',path),503,'data_unavailable');
+  errorIs(await request('GET','/inquiries'),503,'data_unavailable');
+});
+
+test('only current operators may report outcomes, and failed audits or stale changes cannot commit', async () => {
+  const {request,store}=setup();
+  const path='/inquiries/inquiry-a';
+  const report={version:1,jobOutcome:'paid',paidInvoiceChecked:true};
+  const viewer=setup({store,resolveSession:async()=>({...principal,memberId:'member-reader',userId:'user-reader'})});
+  errorIs(await viewer.request('PATCH',path,report),403,'read_only_membership');
+  errorIs(await request('PATCH','/inquiries/inquiry-b',report),404,'not_found');
+  store.failAudit=true;
+  errorIs(await request('PATCH',path,report),503,'portal_unavailable');
+  assert.equal((await request('GET',path)).body.inquiry.jobOutcome,null);
+  store.failAudit=false;
+  assert.equal((await request('PATCH',path,{version:1,jobOutcome:'reached'})).status,200);
+  errorIs(await request('PATCH',path,report),409,'version_conflict');
+  assert.equal((await request('GET',path)).body.inquiry.jobOutcome,'reached');
+  assert.equal(store.audits.length,1);
+});
