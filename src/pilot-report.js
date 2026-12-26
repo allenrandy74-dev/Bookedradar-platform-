@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { pilotSafetySnapshot } from './proof-pilot-admission.js';
-import { customerResultCalls, customerResultSnapshot } from './customer-results-scope.js';
+import { customerResultCalls, customerResultSnapshot, syntheticMarker } from './customer-results-scope.js';
 
 // The admission service counts every reservation against the limit. Only rows
 // admitted for this exact pilot are candidates for customer-facing outcomes.
@@ -102,7 +103,48 @@ function summarizePilot({ tenantId, status, calls, evidence, now }) {
   };
 }
 
-async function readReport(pool, tenantId, config) {
+// Stable, pseudonymous keys let the offline desk match repeat exports without
+// publishing a tenant or call ID. Times and keys are still private information.
+const reviewKey = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 32);
+const minute = ms => Math.floor(ms / 60000) * 60000;
+
+function callReview({ tenantId, status, calls, evidence, now }) {
+  const scope = reviewKey('pilot-v1', tenantId, status.startAt);
+  // The SQL already scopes recovery actions to this tenant. Legacy actions
+  // without an embedded tenant still carry relevant synthetic markers.
+  const actions = Object.fromEntries(Object.entries(evidence.actions).map(([id, action]) =>
+    [id, action.tenantId ? action : { ...action, tenantId }]));
+  const { data } = customerResultSnapshot({ ...evidence, actions }, tenantId);
+  // A test event, action or attribution may have contaminated a real call.
+  // Withhold the whole call if any of its linked leads was quarantined.
+  const withheld = new Set(Object.values(evidence.opportunities)
+    .filter(lead => lead.tenantId === tenantId && !Object.hasOwn(data.opportunities, lead.id))
+    .map(lead => lead.metadata?.callId));
+  const records = [];
+  for (const call of calls) {
+    if (withheld.has(call.callId) || call.spamEnded || call.endReason === 'incoming_call_failed' ||
+        call.milestones?.['call.accept_failed'] ||
+        !Number.isFinite(call.endedAt) || call.endedAt < call.startedAt || call.endedAt > now) continue;
+    const marks = call.milestones ?? {};
+    const lead = call.leadSummary;
+    // Never forward free text, transcript content, contact details, outcome
+    // amounts or billing minutes. A transfer attempt is not proof of contact.
+    records.push({
+      key: reviewKey('call-v1', scope, call.callId),
+      received: minute(call.startedAt),
+      second: Math.floor(call.startedAt % 60000 / 1000),
+      unclassified: syntheticMarker(call) === null,
+      details: typeof lead?.serviceType === 'string' && !!lead.serviceType.trim() &&
+        typeof lead.callback === 'string' && /^\*{3}\d{4}$/.test(lead.callback),
+      transferStarted: call.transferred === true || !!marks['transfer.initiated'],
+      transferIssue: !!marks['transfer.failed'],
+    });
+  }
+  records.sort((a, b) => a.received - b.received || a.second - b.second || a.key.localeCompare(b.key));
+  return { format: 'BookedRadarCallReview/v1', scope, asOf: Math.trunc(now), calls: records };
+}
+
+async function readReport(pool, tenantId, config, project) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -116,7 +158,7 @@ async function readReport(pool, tenantId, config) {
         AND started_at < $3::timestamptz AND payload ? 'pilotAdmission'`, [tenantId, status.startAt, status.endAt]);
       const calls = pilotCalls(rows, tenantId, status, now);
       const evidence = await recoveryEvidence(client, tenantId, calls);
-      report = summarizePilot({ tenantId, status, calls, evidence, now });
+      report = project({ tenantId, status, calls, evidence, now });
     }
     await client.query('COMMIT');
     return report;
@@ -190,8 +232,14 @@ export function createPilotReportHandler(pool) {
     const config = tenant?.commercial?.proofPilot;
     if (!tenant?.tenantId?.trim() || !config?.enabled) return res.status(404).json({ error: 'pilot_not_found' });
     try {
-      const report = await readReport(pool, tenant.tenantId, config);
+      const review = req.query?.view === 'call-review';
+      const report = await readReport(pool, tenant.tenantId, config, review ? callReview : summarizePilot);
       if (!report) return res.status(409).json({ error: 'pilot_not_ready' });
+      if (review) {
+        res.set('Content-Disposition', 'attachment; filename="BookedRadar-call-review.json"');
+        res.set('X-Content-Type-Options', 'nosniff');
+        return res.json(report);
+      }
       const html = renderReport(report);
       res.set('Content-Disposition', 'attachment; filename="BookedRadar-pilot-report.html"');
       res.set('X-Content-Type-Options', 'nosniff');
