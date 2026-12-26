@@ -7,6 +7,47 @@ const business = byId('shop');
 const trade = byId('trade');
 const scenario = byId('scenario');
 
+// Use the same campaign allowlist as the pilot form. Only authored text
+// reaches the page, and the original demo stays intact for direct visits.
+function applySearchCopy() {
+  if (typeof campaignAttribution !== 'function') return;
+  const { source, variant } = campaignAttribution();
+  if (source !== 'google_search') return;
+  const params = new URLSearchParams(location.search);
+  if (['utm_source', 'utm_medium', 'utm_campaign', 'variant'].some(key => params.getAll(key).length !== 1)) return;
+
+  const copy = new Map([
+    ['hvac', ['HVAC answering service', 'Fix the AC.', 'We’ll pick up.',
+      'While you’re on a service call, our AI receptionist collects the service address, AC issue and best time to call back.']],
+    ['plumbing', ['Plumbing answering service', 'Hands full?', 'We’ll answer.',
+      'Under a sink when the phone rings? Our AI receptionist takes the address, plumbing issue and best time to call back.']],
+    ['electrical', ['Answering service for electricians', 'Wiring a panel?', 'We’ll answer.',
+      'Our AI receptionist takes calls about panel upgrades, generators and repairs. You get the site address and a callback number.']],
+    ['roofing', ['Roofing answering service', 'On the roof?', 'We’ll pick up.',
+      'After a storm, our AI receptionist asks about damage, takes the property address and collects inspection requests for your crew.']],
+    ['home_services', ['AI answering service for contractors', 'Stay on the job.', 'We’ll answer.',
+      'BookedRadar answers in your business name and collects the job details, address and best time for your team to call back.']],
+    ['after_hours', ['After-hours answering service', 'Office closed?', 'We’ll answer.',
+      'Keep daytime calls with your team. After closing, our AI receptionist takes the caller’s details and a preferred callback time.']],
+    ['overflow', ['Overflow answering service', 'Line busy?', 'We’ll pick up.',
+      'When a second call comes in, our AI receptionist can answer in your business name and collect the job details for a callback.']],
+    ['missed_calls', ['Missed call answering service', 'Can’t pick up?', 'Get the details.',
+      'Our AI receptionist asks what the caller needs, where the job is and when to call back. Hear a sample and see the note your team gets.']],
+  ]).get(variant);
+  if (!copy) return;
+  const [service, first, second, detail] = copy;
+  const kicker = document.querySelector('#demo .intro .kicker');
+  const heading = document.querySelector('#demo .intro h1');
+  const lead = document.querySelector('#demo .intro .lead');
+  if (!kicker || !heading || !lead) return;
+  const accent = document.createElement('span');
+  accent.textContent = second;
+  document.title = service + ' | BookedRadar';
+  kicker.replaceChildren(...kicker.querySelectorAll('svg'), service);
+  heading.replaceChildren(first, document.createElement('br'), accent);
+  lead.textContent = detail;
+}
+
 function showPairs(dl, entries) {
   dl.replaceChildren();
   for (const [name, value] of entries) {
@@ -561,3 +602,4 @@ setupFlow();
 estimate();
 samplePlayer();
 pilotOptions();
+applySearchCopy();
