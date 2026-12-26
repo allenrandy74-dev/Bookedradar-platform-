@@ -326,7 +326,7 @@ export function createTransferController({ relay, refer, hangup, store, log, tim
         return { ok: true, transferred: false, lead_saved: leadSaved, status: 'call_ended_no_audio' };
       } catch { return uncertain('greeting_hangup_uncertain'); }
     }
-    // The companion owns its bounded SMS request and fixed ten-second window.
+    // The companion owns its bounded SMS request and post-acceptance reading window.
     // Do not apply the eight-second call-control timeout to that window.
     if (beforeRefer) {
       try { await beforeRefer({ lead }); }

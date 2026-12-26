@@ -36,7 +36,7 @@ test('summary uses captured fields, omits missing values and does not include ar
 });
 
 for (const mode of ['accepted', 'rejected', 'network_error', 'timeout', 'not_configured', 'invalid_response']) {
-  test(`SMS ${mode}: one REFER only after the full ten-second window`, async () => {
+  test(`SMS ${mode}: one REFER with a reading window only after acceptance`, async () => {
     const c = clock(), logs = [], calls = [], requests = [];
     let acceptRequest;
     const companion = createTransferCompanion({ store: attemptStore(), config: mode === 'not_configured' ? {} : config, ...c,
@@ -63,26 +63,53 @@ for (const mode of ['accepted', 'rejected', 'network_error', 'timeout', 'not_con
       acceptRequest(); await flush();
     }
     if (mode === 'timeout') {
-      await c.advance(8000);
+      await c.advance(7999);
+      assert.equal(calls.length, 0, 'wait for the SMS result or deadline');
+      await c.advance(1);
       assert.equal(requests[0].options.signal.aborted, true);
     }
     const start = c.now();
-    assert.equal(logs.filter(x => x.event === 'transfer.delay_started').length, 1);
-    await c.advance(9999);
-    assert.equal(calls.length, 0, 'REFER must not begin early');
-    await c.advance(1);
+    const acceptedByProvider = mode === 'accepted';
+    assert.equal(logs.filter(x => x.event === 'transfer.delay_started').length, Number(acceptedByProvider));
+    if (acceptedByProvider) {
+      await c.advance(9999);
+      assert.equal(calls.length, 0, 'keep the full reading window');
+      await c.advance(1);
+    } else {
+      assert.equal(calls.length, 1, 'no extra wait after an unconfirmed SMS');
+      await c.advance(10000);
+    }
     assert.equal((await result).transferred, true);
-    assert.deepEqual(calls, [{ callId: 'call', targetUri: 'tel:+15555550101', at: start + 10000 }]);
-    assert.equal(logs.filter(x => x.event === 'transfer.delay_complete').length, 1);
+    assert.deepEqual(calls, [{ callId: 'call', targetUri: 'tel:+15555550101', at: start + (acceptedByProvider ? 10000 : 0) }]);
+    assert.equal(logs.filter(x => x.event === 'transfer.delay_complete').length, Number(acceptedByProvider));
     assert.equal(logs.filter(x => x.event === `transfer.sms_${mode === 'accepted' ? 'sent' : 'failed'}`).length, 1);
     assert.doesNotMatch(JSON.stringify(logs), /Jane|urgent|555555|private-token|Burst pipe/);
+    assert.equal(requests.length, mode === 'not_configured' ? 0 : 1);
     if (requests.length) {
-      assert.equal(requests.length, 1);
       assert.equal(requests[0].options.body.get('To'), options.target);
       assert.match(requests[0].options.body.get('Body'), /Test Plumbing/);
     }
   });
 }
+
+test('an accepted SMS keeps its reading window even if saving its receipt fails', async () => {
+  const c = clock();
+  let requests = 0, done = false;
+  const companion = createTransferCompanion({
+    config, ...c, log() {},
+    store: { ...attemptStore(), async finishAttempt() { throw new Error('write failed'); } },
+    fetchImpl: async () => { requests++; return accepted(); },
+  });
+  const args = { callId: 'call', tenant, target: '+15555550101' };
+  const pending = companion.notifyAndWait(args).then(result => { done = true; return result; });
+  await flush();
+  await c.advance(9999);
+  assert.equal(done, false);
+  await c.advance(1);
+  assert.equal((await pending).status, 'uncertain');
+  assert.equal((await companion.notifyAndWait(args)).duplicate, true);
+  assert.equal(requests, 1);
+});
 
 test('hold speaks once, stays quiet during the wait, and restores VAD on failed transfer', async () => {
   const c = clock(), sent = [], logs = [];

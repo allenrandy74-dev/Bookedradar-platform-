@@ -23,7 +23,7 @@ test('controller timeout does not hide its late durable claim or launch a provid
   claim.resolve({ claimed: true, record: { claimToken: 'late' } }); await flush();
   assert.equal(providers, 0); assert.deepEqual(f.exits, [0]);
 });
-test('late underlying SMS request stays visible after its uncertainty receipt and companion delay finish', async () => {
+test('SMS timeout skips the reading window but shutdown still tracks a late provider response', async () => {
   const f = fixture(), provider = deferred(); let requests = 0, id = 0; const timers = new Map();
   const companion = createTransferCompanion({ trackWork: f.trackWork, store: attemptStore(),
     config: { accountSid: 'AC' + 'a'.repeat(32), authToken: 'synthetic', fromNumber: '+15555550100' },
@@ -32,12 +32,13 @@ test('late underlying SMS request stays visible after its uncertainty receipt an
   const args = { callId: 'synthetic', tenant: { tenantId: 'test' }, target: '+15555550101' };
   const pending = companion.notifyAndWait(args); await flush();
   const timeout = [...timers.values()].find(timer => timer.ms === 5); assert.ok(timeout); timeout.fn(); await flush();
-  const delay = [...timers.values()].find(timer => timer.ms === 10000); assert.ok(delay); delay.fn();
+  assert.equal(timers.size, 0);
   const result = await pending; assert.equal(result.status, 'uncertain');
   f.lifecycle.shutdown(done => done()); assert.deepEqual(f.exits, []);
   assert.equal(f.lifecycle.snapshot().work_by_kind.transfer_sms_provider, 1);
   const replay = await companion.notifyAndWait(args); assert.equal(replay.duplicate, true); assert.equal(requests, 1);
   provider.resolve({ ok: true, json: async () => ({ sid: 'SM' + 'b'.repeat(32), status: 'queued' }) }); await flush();
+  assert.equal(timers.size, 0);
   assert.equal(requests, 1); assert.deepEqual(f.exits, [0]);
 });
 test('hung SMS provider forces incomplete exit once without provider retry', async () => {

@@ -87,6 +87,9 @@ export function createTransferCompanion({ config, store, log, fetchImpl = fetch,
     finally { cancel(timeout); }
     try { await persistBounded(() => store.finishAttempt(key, { ...intent, claimToken: claim.record.claimToken, ...receipt })); }
     catch { receipt = { ...receipt, status: 'uncertain' }; emit('sms_failed', { reason: 'sms_receipt_persistence_uncertain' }); }
+    // Give the recipient time to read only a provider-accepted text. A failed
+    // receipt write makes storage uncertain but preserves that acceptance.
+    if (receipt.acceptance !== 'provider_accepted') return receipt;
     const started = now();
     emit('delay_started', { delay_ms: TRANSFER_DELAY_MS });
     await new Promise(resolve => schedule(resolve, TRANSFER_DELAY_MS));
