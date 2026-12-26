@@ -1,6 +1,6 @@
 # Connected staging UI checks
 
-The separate `/portal` entrypoint uses `staging-index.html`, `staging-app.mjs`, `staging-styles.css`, `callback-time.mjs`, the unchanged `styles.css`, and the shared same-origin `client.mjs`. It is served only by the explicitly enabled staging runtime. The five static preview files remain byte-for-byte identical to the frozen PR #105 candidate.
+The separate `/portal` entrypoint uses `staging-index.html`, `staging-app.mjs`, `staging-styles.css`, `callback-time.mjs`, `job-outcome.mjs`, `mobile-callback.mjs`, the unchanged `styles.css`, and the shared same-origin `client.mjs`. It is served only by the explicitly enabled staging runtime. The five static preview files remain byte-for-byte identical to the frozen PR #105 candidate.
 
 ## Run
 
@@ -10,7 +10,10 @@ npm ci --prefix qa/reporting-browser
 node --test customer-portal/qa/staging-client.test.mjs
 node customer-portal/qa/staging-browser.mjs
 node customer-portal/qa/callback-browser.mjs
+node customer-portal/qa/job-browser.mjs
 ```
+
+The job review suite covers operator reporting, invoice confirmation, filtered counts, corrections, reassignment, a stale reminder, response loss, conflicts, fictional number previews and workspace isolation. It uses a local clock for the reminder test. No real call or payment takes place.
 
 The callback reminder suite covers due order, time zones, assignment, conflicting edits, clearing, incomplete dates, account boundaries and mobile layout. The separate sign-in callback checks below cover identity confirmation.
 

@@ -1,3 +1,4 @@
+import {validOutcome} from './job-outcome.mjs';
 import {validReminder} from './callback-time.mjs';
 /** Same-origin transport used only by the explicitly enabled staging UI.
  * The demo does not import this module. No administrator token or tenant selector.
@@ -13,8 +14,33 @@ export function createPortalClient({fetchImpl=globalThis.fetch,now=()=>Date.now(
   const active=new Map(),knownVersions=new Map();
   const hasWrite=()=>[...active.keys()].some(key=>key.startsWith('write:'));
   const invalidateReads=()=>{for(const key of ['inquiries','detail']){active.get(key)?.controller.abort();active.delete(key);}};
-  const verifyVersion=record=>{if(!record||!validReminder(record.callbackAt)||(record.status==='closed'&&record.callbackAt!=null)||!ID.test(record.id||'')||!Number.isSafeInteger(record.version)||record.version<1)throw new PortalClientError('invalid_inquiry_response');if(record.version<(knownVersions.get(record.id)||0)){loadedAt=null;throw new PortalClientError('stale_response');}};
-  const remember=record=>knownVersions.set(record.id,record.version);
+  const validJob = record => (record.jobOutcome===undefined || validOutcome(record.jobOutcome)) &&
+    !Object.hasOwn(record, 'paidInvoiceChecked');
+  const verifyVersion = record => {
+    if (!record || !validJob(record) || !validReminder(record.callbackAt) ||
+        (record.status==='closed' && record.callbackAt!=null) || !ID.test(record.id||'') ||
+        !Number.isSafeInteger(record.version) || record.version<1) {
+      throw new PortalClientError('invalid_inquiry_response');
+    }
+    const previous = knownVersions.get(record.id);
+    if (previous && (record.version<previous.version ||
+        (record.version===previous.version && (record.jobOutcome??null)!==previous.outcome))) {
+      loadedAt=null;
+      throw new PortalClientError('stale_response');
+    }
+  };
+  const remember = record => knownVersions.set(record.id, {
+    version:record.version, outcome:record.jobOutcome??null
+  });
+  // A note, callback or assignment must never appear to mark an inquiry paid.
+  const confirmsOutcome = (record,id,version,requested) => {
+    if (!validJob(record)) return false;
+    if (requested!==undefined) return record.jobOutcome===requested;
+    const previous=knownVersions.get(id);
+    return previous?.version===version
+      ? (record.jobOutcome??null)===previous.outcome
+      : record.jobOutcome==null;
+  };
   const clear=()=>{epoch++;for(const request of active.values())request.controller.abort();active.clear();session=null;csrfToken=null;snapshot=null;loadedAt=null;knownVersions.clear();};
   async function request(path,{method='GET',body,key=path,auth=false}={}){
     const capturedEpoch=epoch,controller=new AbortController(),ticket={controller};
@@ -63,17 +89,28 @@ export function createPortalClient({fetchImpl=globalThis.fetch,now=()=>Date.now(
       const value=await request('/logout',{method:'POST',body:{},key:'logout',auth:true});
       clear();return {redirectUrl:typeof value.redirectUrl==='string'?value.redirectUrl:null};
     },
-    async loadInquiries(){requireSession();if(hasWrite())throw new PortalClientError('save_in_progress');snapshot=null;loadedAt=null;const value=await request('/inquiries',{key:'inquiries'});if(!Array.isArray(value.inquiries)||!Number.isSafeInteger(value.limit)||value.limit<1||value.limit>100||value.inquiries.length>value.limit)throw new PortalClientError('invalid_inquiry_response');value.inquiries.forEach(verifyVersion);value.inquiries.forEach(remember);snapshot=structuredClone(value.inquiries);loadedAt=now();return structuredClone(snapshot);},
+    async loadInquiries(){requireSession();if(hasWrite())throw new PortalClientError('save_in_progress');snapshot=null;loadedAt=null;const value=await request('/inquiries',{key:'inquiries'});if(!Array.isArray(value.inquiries)||!Number.isSafeInteger(value.limit)||value.limit<1||value.limit>100||value.inquiries.length>value.limit||new Set(value.inquiries.map(row=>row?.id)).size!==value.inquiries.length)throw new PortalClientError('invalid_inquiry_response');value.inquiries.forEach(verifyVersion);value.inquiries.forEach(remember);snapshot=structuredClone(value.inquiries);loadedAt=now();return structuredClone(snapshot);},
     async loadMembers(){requireSession();const value=await request('/members');if(!Array.isArray(value.members))throw new PortalClientError('invalid_member_response');return structuredClone(value.members);},
     async getInquiry(id){requireSession();if(hasWrite())throw new PortalClientError('save_in_progress');const value=await request(idPath(id),{key:'detail'});if(!value.inquiry||value.inquiry.id!==id)throw new PortalClientError('invalid_inquiry_response');verifyVersion(value.inquiry);remember(value.inquiry);return structuredClone(value.inquiry);},
-    async updateInquiry(id,{version,status,assigneeId,callbackAt}){
+    async updateInquiry(id,{version,status,assigneeId,callbackAt,jobOutcome,paidInvoiceChecked}){
       requireWrite(version);const body={version};if(status!==undefined)body.status=status;if(assigneeId!==undefined)body.assigneeId=assigneeId;
+      if (jobOutcome!==undefined) {
+        if (!validOutcome(jobOutcome)) throw new PortalClientError('invalid_job_outcome');
+        body.jobOutcome = jobOutcome;
+      }
+      if (jobOutcome==='paid') {
+        if (paidInvoiceChecked!==true) throw new PortalClientError('paid_invoice_check_required');
+        body.paidInvoiceChecked = true;
+      } else if (paidInvoiceChecked!==undefined) {
+        throw new PortalClientError('unexpected_paid_invoice_check');
+      }
       if (callbackAt!==undefined) {
         if (!validReminder(callbackAt) || (status==='closed' && callbackAt!==null)) throw new PortalClientError('invalid_callback_at');
         body.callbackAt=callbackAt;
       }
       const key=`write:${id}`;if(hasWrite())throw new PortalClientError('save_in_progress');invalidateReads();
       const value=await request(idPath(id),{method:'PATCH',body,key});if(!value.inquiry || value.inquiry.id!==id || value.inquiry.version!==version+1 ||
+        !confirmsOutcome(value.inquiry,id,version,jobOutcome) ||
         !validReminder(value.inquiry.callbackAt) ||
         (callbackAt!==undefined && value.inquiry.callbackAt!==callbackAt) ||
         ((status==='closed'||value.inquiry.status==='closed') && value.inquiry.callbackAt!=null)){loadedAt=null;throw new PortalClientError('invalid_mutation_response');}
@@ -81,7 +118,7 @@ export function createPortalClient({fetchImpl=globalThis.fetch,now=()=>Date.now(
     },
     async addNote(id,{version,text}){
       requireWrite(version);const key=`write:${id}`;if(hasWrite())throw new PortalClientError('save_in_progress');invalidateReads();
-      const value=await request(`${idPath(id)}/notes`,{method:'POST',body:{version,text},key});if(!value.inquiry||value.inquiry.id!==id||value.inquiry.version!==version+1){loadedAt=null;throw new PortalClientError('invalid_mutation_response');}
+      const value=await request(`${idPath(id)}/notes`,{method:'POST',body:{version,text},key});if(!value.inquiry||value.inquiry.id!==id||value.inquiry.version!==version+1||!confirmsOutcome(value.inquiry,id,version)){loadedAt=null;throw new PortalClientError('invalid_mutation_response');}
       verifyVersion(value.inquiry);remember(value.inquiry);snapshot=snapshot?.map(x=>x.id===id?structuredClone(value.inquiry):x)||null;return structuredClone(value.inquiry);
     }
   };

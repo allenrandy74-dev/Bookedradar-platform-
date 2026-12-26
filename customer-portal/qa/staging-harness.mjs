@@ -35,7 +35,7 @@ export async function createStagingHarness() {
   };
   const service=createCustomerPortalService({store,allowedOrigins:[],resolveSession:async()=>null});
   let handler=service;
-  const assets=new Map([['staging-app.mjs','text/javascript'],['client.mjs','text/javascript'],['callback-time.mjs','text/javascript'],['styles.css','text/css'],['staging-styles.css','text/css']]);
+  const assets=new Map([['staging-app.mjs','text/javascript'],['client.mjs','text/javascript'],['callback-time.mjs','text/javascript'],['mobile-callback.mjs','text/javascript'],['job-outcome.mjs','text/javascript'],['styles.css','text/css'],['staging-styles.css','text/css']]);
   const server=createServer(async(req,res)=>{
     try {
       const pathname=new URL(req.url,origin).pathname;

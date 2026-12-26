@@ -48,7 +48,7 @@ This is a principal schema example, not a usable session. The provided resolver 
 The API verifies expiry, then looks up the active membership using `(tenantId, memberId)` and confirms its `userId`. Role comes from that current membership, not a role claim from the client/session. Supported roles:
 
 - `viewer`: read inquiries and eligible assignees.
-- `operator`: read, update workflow status, assignment and callback reminder, add an internal note.
+- `operator`: read, update workflow status, assignment, callback reminder and team-reported outcome, add an internal note.
 
 Operators have access to all portal inquiries in their bound tenant; assignment is a workflow field, not an object access restriction. An assigned-only access model would require a separate authorization design. Write authorization is rechecked with database locks within the mutation transaction. If a membership revocation commits first, the write is rejected. If a write acquires the membership lock first, revocation waits for that transaction to finish. Session revocation is checked at request admission: a request already admitted may complete after its session token is revoked. A stricter in-flight session-revocation barrier would require extending the service transaction contract, and is not claimed here.
 
@@ -84,7 +84,7 @@ Base path: `/api/customer-portal/v1`.
 | GET | `/members` | None | `{ ok, members: [{ id, name }] }`, active tenant operators only |
 | GET | `/inquiries?limit=100` | Optional limit 1–100 | `{ ok, inquiries: [...], limit }` |
 | GET | `/inquiries/:id` | None | `{ ok, inquiry }` |
-| PATCH | `/inquiries/:id` | `{ version, status?, assigneeId?, callbackAt? }` | `{ ok, inquiry }` |
+| PATCH | `/inquiries/:id` | `{ version, status?, assigneeId?, callbackAt?, jobOutcome?, paidInvoiceChecked? }` | `{ ok, inquiry }` |
 | POST | `/inquiries/:id/notes` | `{ version, text }` | `201 { ok, inquiry }` |
 
 Every service payload also has `requestId`. Errors are `{ ok: false, error: "stable_error_code", requestId }`; HTTP-adapter parse/size errors omit the request ID. IDs are 1–128 ASCII alphanumeric/underscore/hyphen characters and begin with an alphanumeric character.
@@ -104,6 +104,7 @@ An inquiry's minimal DTO is:
   "status": "new",
   "assigneeId": null,
   "callbackAt": null,
+  "jobOutcome": null,
   "version": 1,
   "notes": [{ "id": "note-id", "text": "Internal note", "authorId": "member-id", "createdAt": "2026-10-12T12:00:00.000Z" }]
 }
@@ -122,17 +123,25 @@ Workflow transitions are deliberately distinct from provider dispatch, booked ap
 
 No-op patches return `400 no_change`; disallowed transitions and stale versions return `409`. The UI must refetch on `version_conflict` and ask the user to review the newer record instead of silently replaying their write. Every successful mutation increments the inquiry version exactly once.
 
+## Team-reported job outcomes
+
+The optional PATCH field `jobOutcome` can be `no_answer`, `reached`, `booked`, `paid`, `not_booked` or `null`. Omit it to keep the current result and send null to clear it. A status change, new reminder or internal note alone never changes the result. Every result is a staff report within the authenticated shop.
+
+An explicit `paid` selection requires `paidInvoiceChecked: true`. Every other request omits this field. The check exists only during the write. The service and database adapter validate the change, return the current result and audit the changed field name. No invoice documents, amounts, identifiers or confirmation fields are collected in the result. Editing the report cannot trigger booking, billing, dispatch or a provider update.
+
+A paid report replaces the previous result in the loaded list. Counts reflect inquiries, including closed ones. Several inquiries may relate to one job. The operator checks for duplicate invoices manually. No revenue, profitability or attribution is calculated.
+
 ## Callback storage and upgrade
 
 An operator can set `callbackAt` to a whole UTC minute such as `2026-12-26T18:00:00.000Z` or explicitly clear it with `null`. Omission preserves it unless the inquiry closes. Closing clears the time in the same transaction. Reopening leaves it empty. The API rejects malformed times and reminders on closed records. Audit events store the names of changed fields. The same membership, version and session checks cover this field.
 
-The staging UI uses the device time zone, shows a local confirmation and rejects nonexistent or ambiguous new wall times. Editing other fields preserves the exact instant of an existing reminder during a repeated hour. Due labels use the device clock. The queue sorts open reminders in the current snapshot by due time, received time and ID. It cannot surface inquiries outside that snapshot. No background scheduler, notifications, dialer or appointment confirmation is involved.
+The staging UI uses the device time zone, shows a local confirmation and rejects nonexistent or ambiguous new wall times. Editing other fields preserves the exact instant of an existing reminder during a repeated hour. Due labels use the device clock. The queue sorts open reminders in the current snapshot by due time, received time and ID. It cannot surface inquiries outside that snapshot. Due alerts appear only in a visible inbox for the assigned operator. The tab remembers up to 500 inquiry and time pairs in memory for one session. Older snapshots prompt a manual refresh when due. The preview button accepts only fictional 555-01xx numbers and renders local text. No background scheduler, push delivery, dialing or appointment confirmation is involved.
 
-The PostgreSQL adapter requires both the base `server/schema.sql` and the delta `server/schema.callback.sql`. The latter adds a nullable time, checks whole minutes and closure, and expands the audit field allowlist. The staging path uses its isolated namespace and additionally requires `server/schema.staging.sql` and `server/schema.staging-v2.sql`.
+The adapter requires `server/schema.sql`, `server/schema.callback.sql` and `server/schema.outcome.sql`. The staging path also uses `server/schema.staging.sql`, `server/schema.staging-v2.sql` and `server/schema.staging-v3.sql`. The v3 delta adds the nullable outcome column and expands the audit field allowlist.
 
-- For a new synthetic lab, the existing explicit setup gate now expects `bookedradar-portal-staging-v2`. It installs all four inputs in one transaction. Normal startup only checks readiness.
-- An existing v1 lab needs a separate migration review. The setup path refuses to upgrade it. Only the administrative helper `upgradeStagingCallbackSchema` in `server/staging-schema-setup.mjs` accepts verified staging configuration, a guarded pool and the explicit acknowledgment `bookedradar-portal-staging-v2`. Neither the runtime nor the CLI invokes this helper. It checks the v1 identity and catalog before changing the schema. Existing rows begin without reminders. No existing lab is reseeded.
-- Review a restore point and coordinate the app and schema versions before any authorized upgrade. A failed transaction rolls back. A rollback after commit requires a separately reviewed restore with compatible code. The previous build expects v1. These files alone perform no upgrade.
+- Fresh setup requires the explicit opt-in `bookedradar-portal-staging-v3` and installs all six inputs in a single transaction. Normal startup checks readiness only.
+- Only the separately invoked administrative helper `upgradeStagingOutcomeSchema` in `server/staging-schema-setup.mjs` can upgrade a verified v1 or v2 lab. It requires the guarded staging pool, verified config and acknowledgment `bookedradar-portal-staging-v3`. Neither the runtime nor the CLI invokes the helper. It checks the previous version, identity, digests and catalog. A v1 upgrade includes the callback changes. A v2 upgrade preserves existing reminders. Previous inquiries begin with no recorded outcome. Existing installations are never reseeded.
+- Review a restore point and coordinate app and schema versions before any authorized upgrade. A failed transaction rolls back. After a commit, restoring a previous app version requires a separately reviewed database restore to the matching version. This code alone performs no upgrade.
 
 ## Implemented durable PostgreSQL store
 
@@ -170,7 +179,7 @@ The adapter accepts at most one workflow save and matching audit per inquiry per
 
 These are implemented guarantees to be verified against the target database, not claims of a completed production test. The guarded integration suite exercises real PostgreSQL concurrency, constraints and rollback; its actual CI result must be reviewed before launch. The in-memory suite alone proves only application behavior.
 
-`saveInquiry` persists only portal workflow fields (`status`, `assigneeId`, `callbackAt`, `notes`, `version`, `updatedAt`) to a dedicated portal-owned table/projection. Source identity/contact fields remain read-only. Even if a source row contains additional metadata, it must never overwrite provider dispatch state, booking state, revenue, or integration records. Source synchronization is implemented as a separate inactive candidate, documented in SOURCE_INGESTION.md; it has no runtime activation. Do not map `closed` to a booked/won revenue event.
+`saveInquiry` persists only portal workflow fields (`status`, `assigneeId`, `callbackAt`, `jobOutcome`, `notes`, `version`, `updatedAt`) to a dedicated portal-owned table/projection. Source identity/contact fields remain read-only. Even if a source row contains additional metadata, it must never overwrite provider dispatch state, booking state, revenue, or integration records. Source synchronization is implemented as a separate inactive candidate, documented in SOURCE_INGESTION.md; it has no runtime activation. Do not map `closed` to a booked/won revenue event.
 
 Audit events contain only generated event/request IDs, tenant/inquiry/actor/user IDs, action (`inquiry.updated` or `inquiry.note_added`), changed field names, prior/new version, and timestamp. No note text, contact details, credentials, raw request, or raw provider response is included. Audits need restricted operator access and retention policy; there is no customer audit export endpoint in this scaffold.
 

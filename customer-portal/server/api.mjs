@@ -1,4 +1,5 @@
 import { validCallbackAt } from './callback-at.mjs';
+import { validJobOutcome } from './job-outcome.mjs';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 
 export const API_PREFIX = '/api/customer-portal/v1';
@@ -49,6 +50,8 @@ function inquiryDto(row, tenantId) {
   assert(row.assigneeId === null || validId(row.assigneeId), 503, 'data_unavailable');
   const callbackAt = row.callbackAt ?? null;
   assert(validCallbackAt(callbackAt) && !(row.status === 'closed' && callbackAt !== null), 503, 'data_unavailable');
+  const jobOutcome = row.jobOutcome ?? null;
+  assert(validJobOutcome(jobOutcome), 503, 'data_unavailable');
   const text = (value, max) => { assert(cleanText(value, max), 503, 'data_unavailable'); return value; };
   const date = value => { assert(isoDate(value), 503, 'data_unavailable'); return value; };
   return {
@@ -59,7 +62,7 @@ function inquiryDto(row, tenantId) {
     summary: text(row.summary, 4000),
     source: text(row.source, 80),
     receivedAt: date(row.receivedAt), updatedAt: date(row.updatedAt),
-    status: row.status, assigneeId: row.assigneeId, callbackAt, version: row.version,
+    status: row.status, assigneeId: row.assigneeId, callbackAt, jobOutcome, version: row.version,
     notes: row.notes.map(note => {
       assert(note.tenantId === tenantId && note.inquiryId === row.id && validId(note.id)
         && validId(note.authorId), 503, 'data_unavailable');
@@ -166,9 +169,17 @@ export function createCustomerPortalService({ resolveSession, store, allowedOrig
         return response(200, { ok: true, inquiry: inquiryDto(row, tenantId) });
       }
       assert((method === 'PATCH' && !match[2]) || (method === 'POST' && match[2]), 405, 'method_not_allowed');
-      const body = parsedBody(input.body, method === 'PATCH' ? ['version', 'status', 'assigneeId', 'callbackAt'] : ['version', 'text']);
+      const body = parsedBody(input.body, method === 'PATCH'
+        ? ['version', 'status', 'assigneeId', 'callbackAt', 'jobOutcome', 'paidInvoiceChecked']
+        : ['version', 'text']);
       if (method === 'PATCH') {
-        assert(OWN(body, 'status') || OWN(body, 'assigneeId') || OWN(body, 'callbackAt'), 400, 'empty_patch');
+        assert(!OWN(body, 'jobOutcome') || validJobOutcome(body.jobOutcome), 400, 'invalid_job_outcome');
+        if (OWN(body, 'jobOutcome') && body.jobOutcome === 'paid') {
+          assert(OWN(body, 'paidInvoiceChecked') && body.paidInvoiceChecked === true, 400, 'paid_invoice_check_required');
+        } else {
+          assert(!OWN(body, 'paidInvoiceChecked'), 400, 'unexpected_paid_invoice_check');
+        }
+        assert(OWN(body, 'status') || OWN(body, 'assigneeId') || OWN(body, 'callbackAt') || OWN(body, 'jobOutcome'), 400, 'empty_patch');
         assert(!OWN(body, 'callbackAt') || validCallbackAt(body.callbackAt), 400, 'invalid_callback_at');
         assert(!OWN(body, 'status') || STATUSES.includes(body.status), 400, 'invalid_status');
         assert(!OWN(body, 'assigneeId') || body.assigneeId === null || validId(body.assigneeId), 400, 'invalid_assignee');
@@ -212,6 +223,10 @@ export function createCustomerPortalService({ resolveSession, store, allowedOrig
               changes.push('callbackAt');
             }
           }
+          if (OWN(body, 'jobOutcome') && (row.jobOutcome ?? null) !== body.jobOutcome) {
+            next.jobOutcome = body.jobOutcome;
+            changes.push('jobOutcome');
+          }
           assert(changes.length > 0, 400, 'no_change');
         } else {
           assert(next.notes.length < 1000, 409, 'note_limit_reached');
@@ -222,7 +237,9 @@ export function createCustomerPortalService({ resolveSession, store, allowedOrig
         // Prove the resulting minimal DTO before commit; never emit raw source objects.
         const dto = inquiryDto(next, tenantId);
         await verifyLinks(next, memberId => tx.getMember(memberId));
-        await tx.saveInquiry(next);
+        // The confirmation lives only for this write, never on a row or audit event.
+        const markingPaid = changes.includes('jobOutcome') && next.jobOutcome === 'paid';
+        await tx.saveInquiry(next, markingPaid ? { paidInvoiceChecked: body.paidInvoiceChecked } : undefined);
         // Audit contains identity + changed field names, never notes/contact data or credentials.
         await tx.appendAudit({ id: id(), tenantId, inquiryId, actorId: memberId, userId, action: method === 'PATCH' ? 'inquiry.updated' : 'inquiry.note_added', fields: changes, previousVersion: row.version, version: next.version, occurredAt: next.updatedAt, requestId });
         return dto;

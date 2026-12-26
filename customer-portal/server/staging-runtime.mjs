@@ -35,7 +35,7 @@ export function stagingRuntimeConfig(env = {}) {
 const ASSETS = new Map([
   ['/portal', ['staging-index.html', 'text/html; charset=utf-8']],
   ['/portal/', ['staging-index.html', 'text/html; charset=utf-8']],
-  ...['staging-app.mjs', 'client.mjs', 'callback-time.mjs', 'staging-styles.css', 'styles.css'].map(file => [
+  ...['staging-app.mjs', 'client.mjs', 'callback-time.mjs', 'mobile-callback.mjs', 'job-outcome.mjs', 'staging-styles.css', 'styles.css'].map(file => [
     `/portal/assets/${file}`, [file, file.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8'],
   ]),
 ]);
