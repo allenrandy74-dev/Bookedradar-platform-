@@ -1,5 +1,6 @@
 /** Connected staging entrypoint. Never imported by the frozen synthetic Sites preview. */
 import {createPortalClient,safeLogoutDestination} from './client.mjs';
+import {localValue,resolveReminder,callbackQueue,dueLabel} from './callback-time.mjs';
 
 const STATUS = Object.freeze({new:'New',in_progress:'In progress',waiting:'Waiting',closed:'Closed'});
 const TRANSITIONS = Object.freeze({new:['in_progress','closed'],in_progress:['waiting','closed'],waiting:['in_progress','closed'],closed:['in_progress']});
@@ -59,6 +60,13 @@ function captureDraft() {
   const status = $('workflow-status'), owner = $('workflow-owner'), note = $('internal-note');
   if(status && status.value !== detail.status) next.status = status.value; else delete next.status;
   if(owner && owner.value !== (detail.assigneeId || '')) next.assigneeId = owner.value || null; else delete next.assigneeId;
+  const reminder=$('workflow-callback');
+  if(reminder){
+    if(reminder.validity.badInput)next.incomplete=true;
+    else if(reminder.value || !previous.incomplete)delete next.incomplete;
+    if(next.incomplete||reminder.value!==localValue(detail.callbackAt))next.reminder=reminder.value;
+    else delete next.reminder;
+  }
   if(note) next.text = note.value;
   if(next.uncertainNote&&next.text?.trim()!==next.uncertainNote.text)delete next.uncertainNote;
   drafts.set(selectedId,next);
@@ -96,13 +104,90 @@ function snapshotNotice() {
   if(!stale())return '';
   return '<div class="state-banner" role="status"><p><strong>This snapshot needs a refresh.</strong><br>You can review these records. Refresh before saving changes.</p><button class="secondary-button" data-refresh '+(saving?'disabled':'')+'>Refresh snapshot</button></div>';
 }
+
+const reminderZone=()=>new Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time';
+const fullTime=instant=>new Intl.DateTimeFormat(undefined,{
+  year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'
+}).format(new Date(instant));
+function timing(instant) {
+  const label=dueLabel(instant);
+  return `<span class="cb-when"><span class="cb-badge" data-due="${esc(instant)}" data-urgent="${label==='Overdue'||label==='Due now'}">${label}</span><time datetime="${esc(instant)}">${esc(fullTime(instant))}</time></span>`;
+}
+function nextReminder() {
+  const queue=callbackQueue(records), first=queue[0];
+  if(!first)return `<section id="callback-order" class="cb-empty" aria-label="Callback queue">${icon('clock')}<div><strong>No scheduled callbacks in this list</strong><p>${session.canEdit?'Open an inquiry to set a reminder.':'Your team’s saved reminders appear here.'}</p></div></section>`;
+  return `<section id="callback-order" class="cb-card" aria-label="Callback queue">
+    <div class="cb-lead"><div class="cb-kicker">${icon('clock')} Next callback <span>· ${queue.length} scheduled</span></div>
+    <h2>${esc(first.customerName)}</h2>
+    <p>${esc(first.subject)}</p>
+    <div class="cb-owner">${first.assigneeId?'Assigned to '+esc(memberName(first.assigneeId)):'No owner assigned'}${first.contact?.phone?'':' · Phone missing'}</div></div>
+    <div class="cb-action">${timing(first.callbackAt)}
+    <button class="primary-button" data-open="${esc(first.id)}" ${saving?'disabled':''}>Review callback ${icon('arrow')}</button></div>
+  </section>`;
+}
+function reminderState(record,draft,status) {
+  const raw=draft.reminder??localValue(record.callbackAt);
+  if(status==='closed')return {raw,instant:null,help:record.callbackAt||raw?'Closing clears this reminder on save.':'Reopen the inquiry to add a reminder.'};
+  const parsed=draft.incomplete ? {error:'Finish the date and time, or clear the reminder.'} :
+    resolveReminder(raw,record.callbackAt);
+  if(parsed.error)return {raw,...parsed,help:parsed.error};
+  const help=parsed.instant ? (parsed.instant===record.callbackAt?'Saved for ':'On save, due ') + fullTime(parsed.instant) +
+    (dueLabel(parsed.instant)==='Overdue'?' · Already overdue':'') :
+    record.callbackAt?'Save to remove the reminder.':'Optional. Reminders appear in this workspace only.';
+  return {raw,...parsed,help};
+}
+function reminderEditor(record,draft,status,enabled) {
+  const state=reminderState(record,draft,status), off=!enabled||status==='closed';
+  return `<div class="cb-editor">
+    <div class="cb-label"><label for="workflow-callback">Callback reminder</label><span>${esc(reminderZone())}</span></div>
+    <input type="datetime-local" id="workflow-callback" step="60" value="${esc(state.raw)}" autocomplete="off"
+      aria-describedby="cb-help cb-scope" aria-invalid="${Boolean(state.error)}" ${off?'disabled':''}>
+    <div class="cb-quick" ${session.canEdit?'':'hidden'}>
+      <button type="button" data-minutes="15" ${off?'disabled':''}>In 15 min</button>
+      <button type="button" data-minutes="60" ${off?'disabled':''}>In 1 hour</button>
+      <button type="button" data-minutes="clear" ${off?'disabled':''}>Clear time</button>
+    </div>
+    <p id="cb-help" role="status">${esc(state.help)}</p>
+    <p id="cb-scope">Uses your device time zone. No calls, texts or alerts are sent.</p>
+    ${record.callbackAt ? `<p class="cb-saved">Current reminder · ${esc(fullTime(record.callbackAt))}</p>`:''}
+  </div>`;
+}
+function refreshBadges() {
+  for(const el of main.querySelectorAll('[data-due]')) {
+    const label=dueLabel(el.dataset.due);
+    if(el.textContent!==label){
+      el.textContent=label;
+      el.dataset.urgent=String(label==='Overdue'||label==='Due now');
+    }
+  }
+}
 function listItems() {
   const search=query.trim().toLocaleLowerCase();
-  return records.filter(record=>(filter==='all'||(filter==='closed'?record.status==='closed':record.status!=='closed'))&&(!search||[record.subject,record.customerName,record.summary,record.source].some(value=>String(value).toLocaleLowerCase().includes(search))));
+  const source=filter==='callbacks'?callbackQueue(records):records;
+  return source.filter(record=>{
+    if(filter==='closed' && record.status!=='closed')return false;
+    if(filter!=='all' && filter!=='closed' && record.status==='closed')return false;
+    if(filter==='mine' && record.assigneeId!==session.memberId)return false;
+    if(filter==='unassigned' && record.assigneeId)return false;
+    return !search||[record.subject,record.customerName,record.summary,record.source,memberName(record.assigneeId)]
+      .some(value=>String(value).toLocaleLowerCase().includes(search));
+  });
 }
 function row(record) {
   const owner=memberName(record.assigneeId);
-  return `<li><button class="inquiry-row" data-open="${esc(record.id)}" aria-label="Open inquiry: ${esc(record.subject)}, ${esc(record.customerName)}" ${saving?'disabled':''}><span class="source-icon">${icon('inbox')}</span><span class="row-main"><span class="row-title">${esc(record.subject)}</span><span class="row-customer">${esc(record.customerName)} <span aria-hidden="true">·</span> ${esc(record.source)}</span><span class="row-meta"><span class="status-chip status-${esc(record.status)}">${esc(STATUS[record.status])}</span><span class="assignee">${record.assigneeId?`<span class="avatar-tiny">${esc(initials(owner))}</span>`:''}${esc(owner)}</span></span></span><span class="row-right"><span class="row-time" title="${esc(date(record.receivedAt))}">${esc(age(record.receivedAt))}</span><span class="row-arrow">${icon('arrow')}</span></span></button></li>`;
+  const reminder=record.callbackAt?timing(record.callbackAt):'';
+  const accessible=record.callbackAt?', callback '+fullTime(record.callbackAt):'';
+  return `<li><button class="inquiry-row" data-open="${esc(record.id)}" aria-label="Open inquiry: ${esc(record.subject)}, ${esc(record.customerName)}, ${esc(owner)}${esc(accessible)}" ${saving?'disabled':''}>
+    <span class="source-icon">${icon(record.callbackAt?'clock':'inbox')}</span>
+    <span class="row-main"><span class="row-title">${esc(record.subject)}</span>
+      <span class="row-customer">${esc(record.customerName)} <span aria-hidden="true">·</span> ${esc(record.source)}</span>
+      <span class="row-meta"><span class="status-chip status-${esc(record.status)}">${esc(STATUS[record.status])}</span>
+      <span class="assignee">${record.assigneeId?`<span class="avatar-tiny">${esc(initials(owner))}</span>`:''}${esc(owner)}</span></span>
+      ${reminder}
+    </span>
+    <span class="row-right"><span class="row-time" title="${esc(date(record.receivedAt))}">${esc(age(record.receivedAt))}</span>
+    <span class="row-arrow">${icon('arrow')}</span></span>
+  </button></li>`;
 }
 function listResults() {
   const items=listItems();
@@ -113,11 +198,11 @@ function listResults() {
 function inbox() {
   const open=records.filter(record=>record.status!=='closed').length;
   const unassigned=records.filter(record=>record.status!=='closed'&&!record.assigneeId).length;
-  const next=records.find(record=>record.status!=='closed'&&!record.assigneeId)||records.find(record=>record.status!=='closed');
-  return `${heading('A clear view of what’s next.','Review the context. Choose an owner. Keep the next step moving.')}${snapshotNotice()}<div class="metric-grid snapshot-metrics" aria-label="Loaded snapshot counts">${[['Open in snapshot',open,'Team actions still open','inbox'],['Unassigned open',unassigned,'Ready for an owner','help'],['Loaded inquiries',records.length,'Up to 100 records','clock']].map(([label,count,note,image],index)=>`<section class="metric-card ${index===0?'featured':''}"><div class="metric-title">${label}<span class="metric-icon">${icon(image)}</span></div><div class="metric-value">${count}</div><div class="metric-note">${note}</div></section>`).join('')}</div><p class="snapshot-notice">A bounded snapshot of up to 100 synthetic inquiries. Counts, filters and search cover these loaded records only. This is not a complete business report.</p><div class="content-grid"><section class="panel" aria-labelledby="inbox-title"><div class="panel-heading"><div><h2 id="inbox-title">Your action inbox</h2><p>Human follow-through, with the context close by.</p></div><span class="count-badge">${records.length} loaded</span></div><div class="list-toolbar"><div class="filter-tabs" role="group" aria-label="Filter inquiries">${[['open','Open'],['all','All loaded'],['closed','Closed']].map(([value,label])=>`<button data-filter="${value}" aria-pressed="${filter===value}">${label}</button>`).join('')}</div><div class="search-box">${icon('search')}<label class="sr-only" for="inquiry-search">Search loaded inquiries</label><input id="inquiry-search" type="search" placeholder="Search this snapshot" autocomplete="off" value="${esc(query)}"></div></div><div id="list-results" aria-live="polite">${listResults()}</div><div class="list-footer"><span>Loaded ${esc(date(client.state().loadedAt))}</span><span>Maximum 100 records · no pagination</span></div></section><aside class="side-stack" aria-label="Workspace context"><section class="side-card spotlight"><span class="small-label">MAKE ROOM FOR FOLLOW-THROUGH</span><h2>${next?'One inquiry. A clear next step.':'A little breathing room.'}</h2><p>${next?'Review a synthetic inquiry, choose the person responsible and keep the team’s context in one place.':'There are no open team actions in this loaded snapshot. You can still review closed inquiries.'}</p>${next?`<button class="primary-button" data-open="${esc(next.id)}" ${saving?'disabled':''}>Review inquiry ${icon('arrow')}</button>`:'<button class="primary-button" data-clear-filters>View all loaded '+icon('arrow')+'</button>'}</section><section class="side-card"><h2>How this pilot works</h2><div class="mini-stat"><span>Data</span><strong>Synthetic only</strong></div><div class="mini-stat"><span>Your access</span><strong>${session.canEdit?'Can edit workflow':'Read only'}</strong></div><div class="mini-stat"><span>Saved changes</span><strong>Server-confirmed</strong></div><p class="side-footnote">Assignments, status and internal notes are saved in the staging workspace.</p><button class="text-button" data-guide>Read the workspace guide</button></section><section class="side-card quiet-card"><h2>${icon('shield')}A clear boundary</h2><p>Closing a team action does not confirm a booking, payment or sale. This workspace does not send customer messages or provider requests.</p></section></aside></div>`;
+  const next=records.find(record=>record.status!=='closed'&&!record.assigneeId);
+  return `${heading('A clear view of what’s next.','Assign the next call and see who’s due first.')}${snapshotNotice()}${nextReminder()}<div class="metric-grid snapshot-metrics" aria-label="Loaded snapshot counts">${[['Open in snapshot',open,'Team actions still open','inbox'],['Unassigned open',unassigned,'Ready for an owner','help'],['Loaded inquiries',records.length,'Up to 100 records','clock']].map(([label,count,note,image],index)=>`<section class="metric-card ${index===0?'featured':''}"><div class="metric-title">${label}<span class="metric-icon">${icon(image)}</span></div><div class="metric-value">${count}</div><div class="metric-note">${note}</div></section>`).join('')}</div><p class="snapshot-notice">Counts and reminders reflect up to 100 loaded inquiries. Times use your device’s time zone.</p><div class="content-grid"><section class="panel" aria-labelledby="inbox-title"><div class="panel-heading"><div><h2 id="inbox-title">Your action inbox</h2><p>Callbacks are ordered by due time. Mine shows your open work.</p></div><span class="count-badge">${records.length} loaded</span></div><div class="list-toolbar"><div class="filter-tabs" role="group" aria-label="Filter inquiries">${[['open','Open'],['callbacks','Callbacks'],['mine','Mine'],['unassigned','Unassigned'],['all','All loaded'],['closed','Closed']].map(([value,label])=>`<button data-filter="${value}" aria-pressed="${filter===value}">${label}</button>`).join('')}</div><div class="search-box">${icon('search')}<label class="sr-only" for="inquiry-search">Search loaded inquiries</label><input id="inquiry-search" type="search" placeholder="Search this snapshot" autocomplete="off" value="${esc(query)}"></div></div><div id="list-results" aria-live="polite">${listResults()}</div><div class="list-footer"><span>Loaded ${esc(date(client.state().loadedAt))}</span><span>Maximum 100 records · no pagination</span></div></section><aside class="side-stack" aria-label="Workspace context"><section class="side-card spotlight"><span class="small-label">TEAM COVERAGE</span><h2>${next?'Who will follow up?':'No open inquiries need an owner.'}</h2>${next?`<p>${esc(next.subject)} · ${esc(next.customerName)}</p><button class="primary-button" data-open="${esc(next.id)}" ${saving?'disabled':''}>Review inquiry ${icon('arrow')}</button>`:''}</section><section class="side-card"><h2>How this pilot works</h2><div class="mini-stat"><span>Data</span><strong>Synthetic only</strong></div><div class="mini-stat"><span>Your access</span><strong>${session.canEdit?'Can edit workflow':'Read only'}</strong></div><div class="mini-stat"><span>Saved changes</span><strong>Server-confirmed</strong></div><p class="side-footnote">Assignments, status and internal notes are saved in the staging workspace.</p><button class="text-button" data-guide>Read the workspace guide</button></section><section class="side-card quiet-card"><h2>${icon('shield')}A clear boundary</h2><p>Closing a team action does not confirm a booking, payment or sale. This workspace does not send customer messages or provider requests.</p></section></aside></div>`;
 }
 function guide() {
-  return `${heading('A workspace built for follow-through.','A connected staging pilot, with a clear boundary around every action.',false)}<div class="guide-grid"><section class="panel guide-card"><span class="source-icon">${icon('inbox')}</span><h2>One place for the next step</h2><p>Open an inquiry, read the intake summary, choose a team member, update status and add an internal note. The server confirms each save before the workspace shows it as saved.</p><p>Open includes new, in-progress and waiting inquiries. Search and counts apply to the current snapshot, which contains at most 100 records.</p></section><section class="panel guide-card"><span class="source-icon">${icon('lock')}</span><h2>Access belongs to your account</h2><p>Sign in through Wix using the account approved for this owner-only pilot. The server verifies membership for every request. You cannot choose another business from the browser.</p><p>Signing out or a rejected session clears customer records and drafts from this tab. Unsaved drafts otherwise last only in this tab and disappear on reload.</p></section><section class="panel guide-card"><span class="source-icon">${icon('check')}</span><h2>Fresh records before changes</h2><p>A snapshot becomes read-only after one minute. Refresh it before saving. If another update reaches the server first, your draft is kept and a fresh version must be reviewed before retrying.</p><p>A connection error may happen after a save reaches the server. Check the refreshed record and notes before sending another save.</p></section><section class="panel guide-card"><span class="source-icon">${icon('shield')}</span><h2>Team workflow has its own meaning</h2><p>Status, assignment and notes are internal workflow. They do not send messages, make calls, update a calendar, dispatch a provider, confirm payments or establish revenue.</p><p>All records in this pilot are synthetic. No customer invitations or live customer records are enabled here.</p></section></div>`;
+  return `${heading('A workspace built for follow-through.','A connected staging pilot, with a clear boundary around every action.',false)}<div class="guide-grid"><section class="panel guide-card"><span class="source-icon">${icon('inbox')}</span><h2>One place for the next step</h2><p>Open an inquiry, read the intake summary, choose a team member, update status and add an internal note. Set a callback reminder in your device’s time zone. Save the workflow, then choose Callbacks for the earliest due time. Closing an inquiry removes its reminder. No calls, messages or alerts go out.</p><p>Open includes new, in-progress and waiting inquiries. Search and counts apply to the current snapshot, which contains at most 100 records.</p></section><section class="panel guide-card"><span class="source-icon">${icon('lock')}</span><h2>Access belongs to your account</h2><p>Sign in through Wix using the account approved for this owner-only pilot. The server verifies membership for every request. You cannot choose another business from the browser.</p><p>Signing out or a rejected session clears customer records and drafts from this tab. Unsaved drafts otherwise last only in this tab and disappear on reload.</p></section><section class="panel guide-card"><span class="source-icon">${icon('check')}</span><h2>Fresh records before changes</h2><p>A snapshot becomes read-only after one minute. Refresh it before saving. If another update reaches the server first, your draft is kept and a fresh version must be reviewed before retrying.</p><p>A connection error may happen after a save reaches the server. Check the refreshed record and notes before sending another save.</p></section><section class="panel guide-card"><span class="source-icon">${icon('shield')}</span><h2>Team workflow has its own meaning</h2><p>Status, assignment and notes are internal workflow. They do not send messages, make calls, update a calendar, dispatch a provider, confirm payments or establish revenue.</p><p>All records in this pilot are synthetic. No customer invitations or live customer records are enabled here.</p></section></div>`;
 }
 function loadingSnapshot() {
   return `${heading('Loading your workspace…','Getting a fresh snapshot from the staging server.',false)}<div role="status" aria-label="Loading inquiries"><div class="metric-grid snapshot-metrics">${Array.from({length:3},()=>'<div class="metric-card"><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-short"></div><div class="skeleton skeleton-line"></div></div>').join('')}</div><div class="panel">${Array.from({length:4},()=>'<div class="skeleton-row"><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div></div>').join('')}</div></div>`;
@@ -148,12 +233,13 @@ function detailMarkup(record) {
   const allowed=[record.status,...TRANSITIONS[record.status]], statuses=[...new Set([...allowed,pickedStatus])];
   const validStatus=allowed.includes(pickedStatus), ownerMissing=owner&&!members.some(member=>member.id===owner);
   const enabled=canWrite(), disabled=enabled?'':'disabled';
-  const unchanged=pickedStatus===record.status&&owner===record.assigneeId;
+  const reminder=reminderState(record,draft,pickedStatus);
+  const unchanged=pickedStatus===record.status&&owner===record.assigneeId&&reminder.instant===(record.callbackAt??null);
   const note=draft.text||'';
   const memberOptions=[{id:'',name:'Unassigned'},...members];
   if(ownerMissing)memberOptions.push({id:owner,name:'Team member unavailable'});
   const uncertainMatch=draft.uncertainNote&&record.notes.some(note=>!draft.uncertainNote.ids.includes(note.id)&&note.text===draft.uncertainNote.text&&note.authorId===session.memberId);
-  return `<div class="dialog-top"><span>INQUIRY ${esc(record.id)} <span class="demo-pill">STAGING</span></span><button class="icon-button" data-close aria-label="Close inquiry">${icon('close')}</button></div><div class="dialog-body"><div class="detail-eyebrow">${icon('inbox')}${esc(record.source)} <span>·</span> ${esc(date(record.receivedAt))}</div><h2 id="detail-title" tabindex="-1">${esc(record.subject)}</h2><p class="detail-customer">${esc(record.customerName)} · Synthetic customer</p><div class="detail-header-status"><span class="status-chip status-${esc(record.status)}">${esc(STATUS[record.status])}</span><span class="record-version">Saved version ${record.version}</span></div>${noticeMarkup(record.id)}${stale()&&!needsReview.has(record.id)?'<div class="detail-notice stale-hint" role="status"><p>This snapshot is out of date. Your draft is kept. Refresh before saving.</p><button class="secondary-button" data-refresh '+(saving?'disabled':'')+'>Refresh and review</button></div>':''}<p class="detail-summary">${esc(record.summary)}</p><dl class="detail-grid"><div><dt>Email</dt><dd>${esc(record.contact.email||'Not provided')}</dd></div><div><dt>Phone</dt><dd>${esc(record.contact.phone||'Not provided')}</dd></div><div><dt>Received</dt><dd>${esc(date(record.receivedAt))}</dd></div><div><dt>Last saved</dt><dd>${esc(date(record.updatedAt))}</dd></div></dl><section class="detail-section"><h3>Team workflow</h3><p>Assign the next step and keep your team’s status current.</p>${!session.canEdit?'<div class="detail-callout">Your membership is read only. You can review records but cannot save changes.</div>':''}<div class="workflow-grid"><div class="field"><label for="workflow-status">Status</label><select id="workflow-status" ${disabled}>${statuses.map(status=>`<option value="${esc(status)}" ${status===pickedStatus?'selected':''} ${allowed.includes(status)?'':'disabled'}>${esc(STATUS[status])}${allowed.includes(status)?'':' · choose a valid next status'}</option>`).join('')}</select></div><div class="field"><label for="workflow-owner">Assigned to</label><select id="workflow-owner" ${disabled}>${memberOptions.map(member=>`<option value="${esc(member.id)}" ${member.id===(owner||'')?'selected':''} ${ownerMissing&&member.id===owner?'disabled':''}>${esc(member.name)}</option>`).join('')}</select></div></div><div class="form-footer"><span class="form-hint">${!validStatus?'The saved status changed. Choose an allowed next status.':'Closing an action does not confirm a booking or a sale.'}</span><button class="primary-button" data-save-workflow ${!enabled||unchanged||!validStatus||(ownerMissing&&owner!==record.assigneeId)?'disabled':''}>${saving?.kind==='workflow'?'Saving…':'Save workflow'}</button></div></section><section class="detail-section"><h3>Internal notes <span class="record-version">${record.notes.length}</span></h3>${record.notes.length?record.notes.map(note=>`<article class="note"><p>${esc(note.text)}</p><small>${esc(memberName(note.authorId))} · ${esc(date(note.createdAt))}</small></article>`).join(''):'<p>No internal notes yet.</p>'}<div class="field"><label for="internal-note">Internal note</label><textarea id="internal-note" maxlength="2000" placeholder="Keep the context your team needs…" ${disabled}>${esc(note)}</textarea></div>${uncertainMatch?'<div class="detail-notice" role="status"><p>A matching note is now in the saved record. Review it before adding another. Clear this draft if it is already saved.</p><button class="secondary-button" data-clear-note>Clear note draft</button></div>':''}<div class="form-footer"><span class="form-hint">Internal only. No customer message is sent.<br><span id="note-counter" class="note-counter">${note.length} / 2,000</span></span><button class="primary-button" data-save-note ${!enabled||!note.trim()||uncertainMatch||record.notes.length>=1000?'disabled':''}>${saving?.kind==='note'?'Saving…':'Add note'}</button></div>${record.notes.length>=1000?'<p>This inquiry has reached the internal note limit.</p>':''}</section></div>`;
+  return `<div class="dialog-top"><span>INQUIRY ${esc(record.id)} <span class="demo-pill">STAGING</span></span><button class="icon-button" data-close aria-label="Close inquiry">${icon('close')}</button></div><div class="dialog-body"><div class="detail-eyebrow">${icon('inbox')}${esc(record.source)} <span>·</span> ${esc(date(record.receivedAt))}</div><h2 id="detail-title" tabindex="-1">${esc(record.subject)}</h2><p class="detail-customer">${esc(record.customerName)} · Synthetic customer</p><div class="detail-header-status"><span class="status-chip status-${esc(record.status)}">${esc(STATUS[record.status])}</span><span class="record-version">Saved version ${record.version}</span></div>${noticeMarkup(record.id)}${stale()&&!needsReview.has(record.id)?'<div class="detail-notice stale-hint" role="status"><p>This snapshot is out of date. Your draft is kept. Refresh before saving.</p><button class="secondary-button" data-refresh '+(saving?'disabled':'')+'>Refresh and review</button></div>':''}<p class="detail-summary">${esc(record.summary)}</p><dl class="detail-grid"><div><dt>Email</dt><dd>${esc(record.contact.email||'Not provided')}</dd></div><div><dt>Phone</dt><dd>${esc(record.contact.phone||'Not provided')}</dd></div><div><dt>Received</dt><dd>${esc(date(record.receivedAt))}</dd></div><div><dt>Last saved</dt><dd>${esc(date(record.updatedAt))}</dd></div></dl><section class="detail-section"><h3>Team workflow</h3><p>Assign the next step and keep your team’s status current.</p>${!session.canEdit?'<div class="detail-callout">Your membership is read only. You can review records but cannot save changes.</div>':''}<div class="workflow-grid"><div class="field"><label for="workflow-status">Status</label><select id="workflow-status" ${disabled}>${statuses.map(status=>`<option value="${esc(status)}" ${status===pickedStatus?'selected':''} ${allowed.includes(status)?'':'disabled'}>${esc(STATUS[status])}${allowed.includes(status)?'':' · choose a valid next status'}</option>`).join('')}</select></div><div class="field"><label for="workflow-owner">Assigned to</label><select id="workflow-owner" ${disabled}>${memberOptions.map(member=>`<option value="${esc(member.id)}" ${member.id===(owner||'')?'selected':''} ${ownerMissing&&member.id===owner?'disabled':''}>${esc(member.name)}</option>`).join('')}</select></div></div>${reminderEditor(record,draft,pickedStatus,enabled)}<div class="form-footer"><span class="form-hint">${!validStatus?'The saved status changed. Choose an allowed next status.':'Closing an action does not confirm a booking or a sale.'}</span><button class="primary-button" data-save-workflow ${!enabled||unchanged||reminder.error||!validStatus||(ownerMissing&&owner!==record.assigneeId)?'disabled':''}>${saving?.kind==='workflow'?'Saving…':'Save workflow'}</button></div></section><section class="detail-section"><h3>Internal notes <span class="record-version">${record.notes.length}</span></h3>${record.notes.length?record.notes.map(note=>`<article class="note"><p>${esc(note.text)}</p><small>${esc(memberName(note.authorId))} · ${esc(date(note.createdAt))}</small></article>`).join(''):'<p>No internal notes yet.</p>'}<div class="field"><label for="internal-note">Internal note</label><textarea id="internal-note" maxlength="2000" placeholder="Keep the context your team needs…" ${disabled}>${esc(note)}</textarea></div>${uncertainMatch?'<div class="detail-notice" role="status"><p>A matching note is now in the saved record. Review it before adding another. Clear this draft if it is already saved.</p><button class="secondary-button" data-clear-note>Clear note draft</button></div>':''}<div class="form-footer"><span class="form-hint">Internal only. No customer message is sent.<br><span id="note-counter" class="note-counter">${note.length} / 2,000</span></span><button class="primary-button" data-save-note ${!enabled||!note.trim()||uncertainMatch||record.notes.length>=1000?'disabled':''}>${saving?.kind==='note'?'Saving…':'Add note'}</button></div>${record.notes.length>=1000?'<p>This inquiry has reached the internal note limit.</p>':''}</section></div>`;
 }
 function renderDetail() {
   if(!selectedId)return;
@@ -178,7 +264,14 @@ function updateFormButtons() {
   const ownerValid=!owner||members.some(member=>member.id===owner)||owner===detail.assigneeId;
   const uncertainMatch=draft.uncertainNote&&detail.notes.some(note=>!draft.uncertainNote.ids.includes(note.id)&&note.text===draft.uncertainNote.text&&note.authorId===session.memberId);
   const workflow=dialog.querySelector('[data-save-workflow]'), noteButton=dialog.querySelector('[data-save-note]');
-  if(workflow)workflow.disabled=!enabled||!allowed.includes(pickedStatus)||!ownerValid||(pickedStatus===detail.status&&owner===detail.assigneeId);
+  const reminder=reminderState(detail,draft,pickedStatus);
+  const blocked=!enabled||pickedStatus==='closed';
+  $('workflow-callback').disabled=blocked;
+  $('workflow-callback').setAttribute('aria-invalid',String(Boolean(reminder.error)));
+  for(const button of dialog.querySelectorAll('[data-minutes]'))button.disabled=blocked;
+  if($('cb-help').textContent!==reminder.help)$('cb-help').textContent=reminder.help;
+  const changed=pickedStatus!==detail.status||owner!==detail.assigneeId||reminder.instant!==(detail.callbackAt??null);
+  if(workflow)workflow.disabled=!enabled||!allowed.includes(pickedStatus)||!ownerValid||Boolean(reminder.error)||!changed;
   if(noteButton)noteButton.disabled=!enabled||!draft.text?.trim()||Boolean(uncertainMatch)||detail.notes.length>=1000;
   if($('note-counter'))$('note-counter').textContent=`${draft.text?.length||0} / 2,000`;
 }
@@ -247,13 +340,19 @@ async function save(kind) {
   const patch={version:record.version};
   if('status'in draft&&draft.status!==record.status)patch.status=draft.status;
   if('assigneeId'in draft&&draft.assigneeId!==record.assigneeId)patch.assigneeId=draft.assigneeId;
-  if(kind==='workflow'&&Object.keys(patch).length===1)return;
+  if(kind==='workflow'){
+    const pickedStatus=draft.status??record.status;
+    const reminder=reminderState(record,draft,pickedStatus);
+    if(reminder.error||$('workflow-callback').validity.badInput&&pickedStatus!=='closed')return;
+    if(pickedStatus!=='closed'&&reminder.instant!==(record.callbackAt??null))patch.callbackAt=reminder.instant;
+    if(Object.keys(patch).length===1)return;
+  }
   saving={id,kind};notices.delete(id);render();renderDetail();
   try {
     const saved=kind==='workflow'?await client.updateInquiry(id,patch):await client.addNote(id,{version:record.version,text});
     if(identity!==sessionEpoch)return;
     const remaining={...draftFor(id)};
-    if(kind==='workflow'){delete remaining.status;delete remaining.assigneeId;}else{remaining.text='';delete remaining.uncertainNote;}
+    if(kind==='workflow'){delete remaining.status;delete remaining.assigneeId;delete remaining.reminder;delete remaining.incomplete;}else{remaining.text='';delete remaining.uncertainNote;}
     drafts.set(id,remaining);records=records.map(item=>item.id===id?saved:item);
     if(selectedId===id){detail=saved;detailPhase='ready';}
     notices.set(id,{info:true,message:kind==='workflow'?'Workflow saved to the staging server.':'Internal note saved to the staging server.'});
@@ -314,10 +413,26 @@ document.addEventListener('click',event=>{
   else if(target.hasAttribute('data-retry-session'))void boot();
   else if(target.hasAttribute('data-logout'))void signOut();
   else if(target.hasAttribute('data-retry-detail'))void openDetail(selectedId);
+  else if(target.hasAttribute('data-minutes')&&canWrite()){
+    const field=$('workflow-callback');
+    if(field.disabled)return;
+    const mode=target.dataset.minutes;
+    if(!['clear','15','60'].includes(mode))return;
+    if(mode==='clear'){
+      const draft={...draftFor(selectedId)};
+      delete draft.incomplete;
+      drafts.set(selectedId,draft);
+    }
+    field.value=mode==='clear'?'':localValue(Math.floor(Date.now()/60000)*60000+Number(mode)*60000);
+    updateFormButtons();
+  }
   else if(target.hasAttribute('data-save-workflow'))void save('workflow');
   else if(target.hasAttribute('data-save-note'))void save('note');
   else if(target.hasAttribute('data-clear-note')){captureDraft();const draft={...draftFor(selectedId),text:''};delete draft.uncertainNote;drafts.set(selectedId,draft);renderDetail();}
-  else if(target.hasAttribute('data-filter')){filter=target.dataset.filter;render();}
+  else if(target.hasAttribute('data-filter')){
+    filter=target.dataset.filter;render();
+    main.querySelector('[data-filter][aria-pressed="true"]')?.focus({preventScroll:true});
+  }
   else if(target.hasAttribute('data-clear-filters')){filter='all';query='';render();}
   else if(target.hasAttribute('data-guide'))location.hash='guide';
 });
@@ -332,7 +447,9 @@ if(authChannel)authChannel.onmessage=event=>{if(event.data?.type==='auth-changed
 // Remove private DOM from the back/forward cache before another document is shown.
 window.addEventListener('pagehide',()=>clearPrivateState('session-loading'));
 setInterval(()=>{
-  if(phase!=='ready'||lastStale===stale())return;
+  if(phase!=='ready')return;
+  refreshBadges();
+  if(lastStale===stale())return;
   captureDraft();render();if(selectedId&&detail)renderDetail();
 },1000);
 void boot();

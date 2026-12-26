@@ -39,7 +39,9 @@ await test('disposable PostgreSQL source ingestion, fencing and audit', { timeou
   await assertDatabase();
   for (const schema of [sourceSchema, portalSchema]) assert.equal((await pool.query('SELECT 1 FROM pg_namespace WHERE nspname=$1', [schema])).rowCount, 0);
   const sourceDdl = await readFile(new URL('../../db/postgres-schema.sql', import.meta.url), 'utf8');
-  const portalDdl = await readFile(new URL('../server/schema.sql', import.meta.url), 'utf8');
+  const callbackDdl = await readFile(new URL('../server/schema.callback.sql', import.meta.url), 'utf8');
+  const portalDdl = (await readFile(new URL('../server/schema.sql', import.meta.url), 'utf8'))
+    .replace(/^COMMIT;\s*$/m, () => callbackDdl + '\nCOMMIT;');
   const ingestionDdl = await readFile(new URL('../server/schema.source-ingestion.sql', import.meta.url), 'utf8');
   async function migrate(sql, schema) {
     const client = await pool.connect();
@@ -181,7 +183,7 @@ await test('disposable PostgreSQL source ingestion, fencing and audit', { timeou
 
   await run('refresh preserves human workflow, summary and notes; identical source is a no-op', async () => {
     await importer.importInquiry({ opportunityId: 'opp-a', expectedVersion: null });
-    await pool.query(`UPDATE ${dst}.inquiries SET status='waiting',assignee_id='operator-a',summary='Synthetic human summary',version=2 WHERE tenant_id=$1 AND id='opp-a'`, [tenantId]);
+    await pool.query(`UPDATE ${dst}.inquiries SET status='waiting',assignee_id='operator-a',callback_at='2026-12-26T17:30:00Z',summary='Synthetic human summary',version=2 WHERE tenant_id=$1 AND id='opp-a'`, [tenantId]);
     await pool.query(`INSERT INTO ${dst}.notes(tenant_id,inquiry_id,id,author_id,text,created_at) VALUES($1,'opp-a','note-a','operator-a','Synthetic owner note',CURRENT_TIMESTAMP)`, [tenantId]);
     const c = sourceRecords().contact; c.name = 'Synthetic updated contact';
     await pool.query(`UPDATE ${src}.recovery_contacts SET payload=$1 WHERE tenant_id=$2 AND contact_key=$3`, [c, tenantId, c.contactKey]);
@@ -190,6 +192,7 @@ await test('disposable PostgreSQL source ingestion, fencing and audit', { timeou
     assert.equal(result.kind, 'refresh'); assert.equal(result.version, 3);
     const updated = await row();
     assert.equal(updated.status, 'waiting'); assert.equal(updated.assignee_id, 'operator-a'); assert.equal(updated.summary, 'Synthetic human summary');
+    assert.equal(updated.callback_at.toISOString(), '2026-12-26T17:30:00.000Z');
     assert.equal(updated.customer_name, c.name); assert.equal(updated.version, '3');
     assert.equal((await pool.query(`SELECT text FROM ${dst}.notes`)).rows[0].text, 'Synthetic owner note');
     const audits = (await pool.query(`SELECT * FROM ${dst}.source_ingestion_audit ORDER BY occurred_at`)).rows;
@@ -470,7 +473,8 @@ await test('disposable PostgreSQL source ingestion, fencing and audit', { timeou
   await run('known ineligibility hides detail and notes atomically and invalidates old drafts on restore',async()=>{
     await importer.importInquiry({opportunityId:'opp-a',expectedVersion:null});
     await pool.query(`INSERT INTO ${dst}.notes(tenant_id,inquiry_id,id,author_id,text,created_at) VALUES($1,'opp-a','retained-note','operator-a','Synthetic retained note',clock_timestamp())`,[tenantId]);
-    await pool.query(`UPDATE ${dst}.inquiries SET status='waiting',assignee_id='operator-a',version=2 WHERE tenant_id=$1 AND id='opp-a'`,[tenantId]);
+    const reminder = await portalService(portalRequest('PATCH','/inquiries/opp-a',{version:1,callbackAt:'2026-12-26T17:30:00.000Z',status:'in_progress',assigneeId:'operator-a'}));
+    assert.equal(reminder.status,200);
     const c=sourceRecords().contact;c.synthetic=true;
     await pool.query(`UPDATE ${src}.recovery_contacts SET payload=$1 WHERE tenant_id=$2`,[c,tenantId]);
     const quarantined=await importer.importInquiry({opportunityId:'opp-a',expectedVersion:1});
@@ -479,7 +483,7 @@ await test('disposable PostgreSQL source ingestion, fencing and audit', { timeou
     assert.deepEqual(await visibleStore.listInquiries(tenantId),[]);
     assert.equal((await portalService(portalRequest('GET','/inquiries/opp-a'))).status,404);
     assert.equal((await portalService(portalRequest('POST','/inquiries/opp-a/notes',{version:3,text:'Synthetic hidden write'}))).status,404);
-    const hidden=await row();assert.equal(hidden.status,'waiting');assert.equal(hidden.assignee_id,'operator-a');
+    const hidden=await row();assert.equal(hidden.status,'in_progress');assert.equal(hidden.assignee_id,'operator-a');
     assert.equal((await pool.query(`SELECT count(*)::int AS n FROM ${dst}.notes`)).rows[0].n,1);
     const firstAudits=(await pool.query(`SELECT count(*)::int AS n FROM ${dst}.source_visibility_audit`)).rows[0].n;
     await importer.importInquiry({opportunityId:'opp-a',expectedVersion:3});
@@ -490,7 +494,8 @@ await test('disposable PostgreSQL source ingestion, fencing and audit', { timeou
     assert.equal(await visibleStore.getInquiry(tenantId,'opp-a'),undefined,'Stale eligible refresh cannot restore visibility');
     const restored=await importer.importInquiry({opportunityId:'opp-a',expectedVersion:3});
     assert.equal(restored.kind,'restored');assert.equal(restored.version,4);
-    const shown=await visibleStore.getInquiry(tenantId,'opp-a');assert.equal(shown.status,'waiting');assert.equal(shown.assigneeId,'operator-a');assert.equal(shown.notes[0].text,'Synthetic retained note');
+    const shown=await visibleStore.getInquiry(tenantId,'opp-a');assert.equal(shown.status,'in_progress');assert.equal(shown.assigneeId,'operator-a');assert.equal(shown.notes[0].text,'Synthetic retained note');
+    assert.equal(shown.callbackAt,'2026-12-26T17:30:00.000Z');
     assert.equal((await portalService(portalRequest('PATCH','/inquiries/opp-a',{version:2,status:'in_progress'}))).status,409,'Pre-quarantine draft must not replay after restoration');
     const transitions=(await pool.query(`SELECT state,previous_version,version FROM ${dst}.source_visibility_audit ORDER BY revision`)).rows;
     assert.deepEqual(transitions.map(a=>[a.state,a.previous_version,a.version]),[['active',null,'1'],['quarantined','2','3'],['active','3','4']]);

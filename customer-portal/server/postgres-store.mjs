@@ -1,3 +1,4 @@
+import { validCallbackAt } from './callback-at.mjs';
 import { assertStagingConfig, guardStagingPool } from './staging-config.mjs';
 import { createSourceVisibilityPredicate } from './source-visibility.mjs';
 // No pg import or connection creation: inject an already authorized pg Pool.
@@ -14,7 +15,7 @@ const inquiryDto = row => row && ({
   id: row.id, tenantId: row.tenant_id, customerName: row.customer_name,
   contact: { email: row.contact_email, phone: row.contact_phone }, subject: row.subject,
   summary: row.summary, source: row.source, receivedAt: iso(row.received_at), updatedAt: iso(row.updated_at),
-  status: row.status, assigneeId: row.assignee_id, version: Number(row.version),
+  status: row.status, assigneeId: row.assignee_id, callbackAt: row.callback_at == null ? null : iso(row.callback_at), version: Number(row.version),
   notes: (row.notes || []).map(note => ({ id: note.id, tenantId: note.tenant_id, inquiryId: note.inquiry_id, authorId: note.author_id, text: note.text, createdAt: iso(note.created_at) })),
 });
 const unchangedNote = (a, b) => a.id === b.id && a.tenantId === b.tenantId && a.inquiryId === b.inquiryId && a.authorId === b.authorId && a.text === b.text && a.createdAt === b.createdAt;
@@ -31,7 +32,7 @@ export function createPostgresPortalStore({ pool, schema = 'bookedradar_portal',
   const visibility = sourceVisibility === 'required' ? createSourceVisibilityPredicate({ schema, inquiryAlias: 'i' }) : null;
   const visibilityWhere = visibility ? ` AND ${visibility}` : '';
   const memberSql = `SELECT m.id,m.tenant_id,m.user_id,m.name,m.role,m.active FROM ${s}.memberships m JOIN ${s}.tenants t ON t.id=m.tenant_id WHERE m.tenant_id=$1 AND m.id=$2 AND t.active=true`;
-  const inquirySql = `SELECT i.id,i.tenant_id,i.customer_name,i.contact_email,i.contact_phone,i.subject,i.summary,i.source,i.received_at,i.updated_at,i.status,i.assignee_id,i.version,
+  const inquirySql = `SELECT i.id,i.tenant_id,i.customer_name,i.contact_email,i.contact_phone,i.subject,i.summary,i.source,i.received_at,i.updated_at,i.status,i.assignee_id,i.callback_at,i.version,
     COALESCE((SELECT jsonb_agg(n ORDER BY n.created_at,n.id) FROM
       (SELECT n.id,n.tenant_id,n.inquiry_id,n.author_id,n.text,n.created_at FROM ${s}.notes n
        WHERE n.tenant_id=i.tenant_id AND n.inquiry_id=i.id ORDER BY n.created_at,n.id LIMIT 1001) n), '[]'::jsonb) AS notes
@@ -145,6 +146,9 @@ export function createPostgresPortalStore({ pool, schema = 'bookedradar_portal',
               }
               fields.push('assigneeId');
             }
+            ensure(validCallbackAt(next.callbackAt), 'invalid_callback_at');
+            ensure(next.status !== 'closed' || next.callbackAt === null, 'callback_on_closed');
+            if (next.callbackAt !== previous.callbackAt) fields.push('callbackAt');
             if (added.length) fields.push('note');
             ensure(fields.length > 0 && !(added.length && fields.length > 1), 'invalid_change');
             for (const note of added) {
@@ -153,9 +157,9 @@ export function createPostgresPortalStore({ pool, schema = 'bookedradar_portal',
               ensure(author?.active && author.role === 'operator', 'invalid_note_author');
             }
             const updateSql = visibility
-              ? `UPDATE ${s}.inquiries i SET status=$3,assignee_id=$4,version=$5,updated_at=$6 WHERE i.tenant_id=$1 AND i.id=$2 AND i.version=$7${visibilityWhere}`
-              : `UPDATE ${s}.inquiries SET status=$3,assignee_id=$4,version=$5,updated_at=$6 WHERE tenant_id=$1 AND id=$2 AND version=$7`;
-            const changed = await client.query(updateSql, [tenantId, next.id, next.status, next.assigneeId, next.version, next.updatedAt, previous.version]);
+              ? `UPDATE ${s}.inquiries i SET status=$3,assignee_id=$4,version=$5,updated_at=$6,callback_at=$8 WHERE i.tenant_id=$1 AND i.id=$2 AND i.version=$7${visibilityWhere}`
+              : `UPDATE ${s}.inquiries SET status=$3,assignee_id=$4,version=$5,updated_at=$6,callback_at=$8 WHERE tenant_id=$1 AND id=$2 AND version=$7`;
+            const changed = await client.query(updateSql, [tenantId, next.id, next.status, next.assigneeId, next.version, next.updatedAt, previous.version, next.callbackAt]);
             ensure(changed.rowCount === 1, visibility ? 'source_visibility_or_version_conflict' : 'version_conflict');
             for (const note of added) {
               // The lease can expire after the workflow UPDATE even while the

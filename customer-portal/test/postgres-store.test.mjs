@@ -54,7 +54,7 @@ test('transaction locks memberships and inquiries, CAS updates workflow columns 
   const update = f.calls.find(call => call.sql.startsWith('UPDATE'));
   assert.match(update.sql, /WHERE tenant_id=\$1 AND id=\$2 AND version=\$7/);
   assert.doesNotMatch(update.sql, /customer_name|contact_|provider|revenue/);
-  assert.deepEqual(update.values, ['tenant-a', 'inquiry-a', 'in_progress', null, 2, now, 1]);
+  assert.deepEqual(update.values, ['tenant-a', 'inquiry-a', 'in_progress', null, 2, now, 1, null]);
   assert.equal(f.calls.at(-1).sql, 'COMMIT');
   assert.equal(f.released, false);
 });
@@ -132,4 +132,17 @@ test('transaction inquiry read locks only the parent, then reads notes in a fres
   assert.match(reads[1].sql, /jsonb_agg/);
   assert.doesNotMatch(reads[1].sql, /FOR UPDATE/);
   assert.deepEqual(reads.map(call => call.values), [['tenant-a', 'inquiry-a'], ['tenant-a', 'inquiry-a']]);
+});
+
+test('only canonical callback minutes reach storage and each change must be audited',async()=>{
+  const update = (callbackAt,status,fields)=>fixture().store.transaction('tenant-a',async tx=>{
+    const row = await tx.getInquiry('inquiry-a');
+    await tx.saveInquiry({...row,version:2,status,callbackAt});
+    await tx.appendAudit({tenantId:'tenant-a',inquiryId:'inquiry-a',id:'audit-a',actorId:'member-a',
+      userId:'user-a',action:'inquiry.updated',fields,previousVersion:1,version:2,occurredAt:now,requestId:'00000000-0000-4000-8000-000000000001'});
+  });
+  await assert.rejects(update('2026-10-12T12:00:01.000Z','new',['callbackAt']),/invalid_callback_at/);
+  await assert.rejects(update(now,'closed',['status','callbackAt']),/callback_on_closed/);
+  await assert.rejects(update(now,'in_progress',['status']),/audit_fields_mismatch/);
+  await update(now,'in_progress',['status','callbackAt']);
 });

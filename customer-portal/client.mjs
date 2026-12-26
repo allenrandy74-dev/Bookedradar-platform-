@@ -1,3 +1,4 @@
+import {validReminder} from './callback-time.mjs';
 /** Same-origin transport used only by the explicitly enabled staging UI.
  * The demo does not import this module. No administrator token or tenant selector.
  */
@@ -12,7 +13,7 @@ export function createPortalClient({fetchImpl=globalThis.fetch,now=()=>Date.now(
   const active=new Map(),knownVersions=new Map();
   const hasWrite=()=>[...active.keys()].some(key=>key.startsWith('write:'));
   const invalidateReads=()=>{for(const key of ['inquiries','detail']){active.get(key)?.controller.abort();active.delete(key);}};
-  const verifyVersion=record=>{if(!record||!ID.test(record.id||'')||!Number.isSafeInteger(record.version)||record.version<1)throw new PortalClientError('invalid_inquiry_response');if(record.version<(knownVersions.get(record.id)||0)){loadedAt=null;throw new PortalClientError('stale_response');}};
+  const verifyVersion=record=>{if(!record||!validReminder(record.callbackAt)||(record.status==='closed'&&record.callbackAt!=null)||!ID.test(record.id||'')||!Number.isSafeInteger(record.version)||record.version<1)throw new PortalClientError('invalid_inquiry_response');if(record.version<(knownVersions.get(record.id)||0)){loadedAt=null;throw new PortalClientError('stale_response');}};
   const remember=record=>knownVersions.set(record.id,record.version);
   const clear=()=>{epoch++;for(const request of active.values())request.controller.abort();active.clear();session=null;csrfToken=null;snapshot=null;loadedAt=null;knownVersions.clear();};
   async function request(path,{method='GET',body,key=path,auth=false}={}){
@@ -65,10 +66,17 @@ export function createPortalClient({fetchImpl=globalThis.fetch,now=()=>Date.now(
     async loadInquiries(){requireSession();if(hasWrite())throw new PortalClientError('save_in_progress');snapshot=null;loadedAt=null;const value=await request('/inquiries',{key:'inquiries'});if(!Array.isArray(value.inquiries)||!Number.isSafeInteger(value.limit)||value.limit<1||value.limit>100||value.inquiries.length>value.limit)throw new PortalClientError('invalid_inquiry_response');value.inquiries.forEach(verifyVersion);value.inquiries.forEach(remember);snapshot=structuredClone(value.inquiries);loadedAt=now();return structuredClone(snapshot);},
     async loadMembers(){requireSession();const value=await request('/members');if(!Array.isArray(value.members))throw new PortalClientError('invalid_member_response');return structuredClone(value.members);},
     async getInquiry(id){requireSession();if(hasWrite())throw new PortalClientError('save_in_progress');const value=await request(idPath(id),{key:'detail'});if(!value.inquiry||value.inquiry.id!==id)throw new PortalClientError('invalid_inquiry_response');verifyVersion(value.inquiry);remember(value.inquiry);return structuredClone(value.inquiry);},
-    async updateInquiry(id,{version,status,assigneeId}){
+    async updateInquiry(id,{version,status,assigneeId,callbackAt}){
       requireWrite(version);const body={version};if(status!==undefined)body.status=status;if(assigneeId!==undefined)body.assigneeId=assigneeId;
+      if (callbackAt!==undefined) {
+        if (!validReminder(callbackAt) || (status==='closed' && callbackAt!==null)) throw new PortalClientError('invalid_callback_at');
+        body.callbackAt=callbackAt;
+      }
       const key=`write:${id}`;if(hasWrite())throw new PortalClientError('save_in_progress');invalidateReads();
-      const value=await request(idPath(id),{method:'PATCH',body,key});if(!value.inquiry||value.inquiry.id!==id||value.inquiry.version!==version+1){loadedAt=null;throw new PortalClientError('invalid_mutation_response');}
+      const value=await request(idPath(id),{method:'PATCH',body,key});if(!value.inquiry || value.inquiry.id!==id || value.inquiry.version!==version+1 ||
+        !validReminder(value.inquiry.callbackAt) ||
+        (callbackAt!==undefined && value.inquiry.callbackAt!==callbackAt) ||
+        ((status==='closed'||value.inquiry.status==='closed') && value.inquiry.callbackAt!=null)){loadedAt=null;throw new PortalClientError('invalid_mutation_response');}
       verifyVersion(value.inquiry);remember(value.inquiry);snapshot=snapshot?.map(x=>x.id===id?structuredClone(value.inquiry):x)||null;return structuredClone(value.inquiry);
     },
     async addNote(id,{version,text}){
