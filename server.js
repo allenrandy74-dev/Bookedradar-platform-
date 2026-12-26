@@ -78,7 +78,7 @@ import { normalizeIntake, isOptOutText, isSmsControlText } from "./src/intake.js
 import { JsonStateStore } from "./src/state-store.js";
 import { leadLogSummary, maskPhone } from "./src/privacy.js";
 import { prepareOnboardingFromWixSubmission } from "./src/onboarding/prepare.js";
-import { deploymentPlan } from "./src/onboarding/deployment-plan.js";
+import { deploymentPlan, parseFoundingPreview } from "./src/onboarding/deployment-plan.js";
 import { tenantReadiness } from "./src/onboarding/readiness.js";
 import { generateSmsReply, smsConversationEnabled } from "./src/sms-conversation.js";
 import { queueSmsReply } from "./src/sms-reply-queue.js";
@@ -2407,7 +2407,10 @@ routes.get("/api/v1/proof-pilot/status", requireAdmin, requireTenant, async (req
 
 routes.get("/api/v1/deployment-plan", requireAdmin, requireTenant, async (req, res) => {
   try {
-    const foundingPartner = String(req.query.founding || "true").toLowerCase() !== "false";
+    const foundingPartner = parseFoundingPreview(req.query.founding);
+    if (foundingPartner === null) {
+      return res.status(400).json({ ok: false, error: "invalid_founding_preview" });
+    }
     return res.json({
       ok: true,
       plan: deploymentPlan(req.bookedRadarTenant, { foundingPartner }),

@@ -71,7 +71,9 @@ export function buildTenantDraftFromQuickStart(input = {}) {
   // Customer interest is not commercial approval or permission to write a calendar.
   const bookingMode = "confirm_only";
   const schedulingRequested = /live.?booking|schedul|dispatch/.test(bookingChoice);
-  const selectedServiceProfile = clean(input.serviceProfile || "recover").toLowerCase();
+  // Keep the technical draft usable without treating the fallback as a sale.
+  const requestedServiceProfile = clean(input.serviceProfile).toLowerCase();
+  const selectedServiceProfile = requestedServiceProfile || "recover";
   const contactPreference = input.contactPreference === "phone" ? "phone" : "email";
 
   let tenant = {
@@ -137,7 +139,8 @@ export function buildTenantDraftFromQuickStart(input = {}) {
       contactPreference,
       website: clean(input.website),
       requestedBookingPreference: clean(input.bookingPreference),
-      requestedServiceProfile: selectedServiceProfile,
+      requestedServiceProfile,
+      serviceProfileNeedsConfirmation: !requestedServiceProfile,
       schedulingReviewRequired: schedulingRequested,
       coverageMode: clean(input.coverageMode) || "after_hours_overflow",
       phoneProvider: clean(input.phoneProvider),
@@ -164,6 +167,7 @@ export function buildTenantDraftFromQuickStart(input = {}) {
   if (contactPreference === "phone" && !extractUsPhone(input.phone)) needsFromCustomer.push("setup_call_phone");
 
   const internalPreparation = [];
+  if (!requestedServiceProfile) internalPreparation.push("confirm_service_package_before_quoting");
   if (schedulingRequested) internalPreparation.push("prepare_separate_scheduling_scope_and_quote");
   if (businessHoursText && !Object.keys(structuredBusinessHours).length) {
     internalPreparation.push("normalize_business_hours");
