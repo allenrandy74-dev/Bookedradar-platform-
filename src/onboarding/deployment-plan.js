@@ -27,13 +27,29 @@ function pendingReason(key, tenant) {
   return "feature acceptance/activation required";
 }
 
-export function deploymentPlan(tenant, { env = process.env, foundingPartner = true } = {}) {
+// The admin query is text. Reject ambiguous values instead of guessing a rate.
+export function parseFoundingPreview(value) {
+  if (value === undefined) return false;
+  if (typeof value !== "string") return null;
+  switch (value.trim().toLowerCase()) {
+    case "true": return true;
+    case "false": return false;
+    default: return null;
+  }
+}
+
+export function deploymentPlan(tenant, { env = process.env, foundingPartner = false } = {}) {
+  if (typeof foundingPartner !== "boolean") throw new TypeError("Expected a boolean preview tier");
   const profileId = String(tenant?.commercial?.serviceProfile || "").trim().toLowerCase();
-  const profile = serviceProfile(profileId);
+  // serviceProfile("") otherwise falls back to Recover, even on a blocked tenant.
+  const profile = profileId ? serviceProfile(profileId) : null;
   const readiness = tenantReadiness(tenant, { env });
   const actual = deployableCapabilities(tenant);
-  const entitlements = tenant?.commercial?.entitlements || profile.features || {};
-  const price = foundingPartner
+  const entitlements = tenant?.commercial?.entitlements || profile?.features || {};
+  const needsSelection = !profile || tenant?.onboarding?.serviceProfileNeedsConfirmation === true;
+  const price = needsSelection
+    ? { monthlyUsd: null, setupUsd: null, label: "Confirm service package first" }
+    : foundingPartner
     ? {
         monthlyUsd: profile.pricing.foundingMonthlyUsd,
         setupUsd: profile.pricing.foundingSetupUsd,
@@ -79,7 +95,7 @@ export function deploymentPlan(tenant, { env = process.env, foundingPartner = tr
     { key: "radarProof", label: "RadarProof / Revenue Leak Radar / Owner Brief", active: true },
   ];
 
-  const liveBookingEntitled = profile.id === "schedule";
+  const liveBookingEntitled = profile?.id === "schedule";
   const liveBooking = {
     included: liveBookingEntitled,
     active: liveBookingEntitled && actual.liveBooking,
@@ -105,9 +121,12 @@ export function deploymentPlan(tenant, { env = process.env, foundingPartner = tr
     tenantId: tenant?.tenantId || null,
     businessName: tenant?.businessName || null,
     package: {
-      id: profile.id,
-      name: profile.name,
+      id: profile?.id ?? null,
+      name: profile?.name ?? null,
       pricing: price,
+      pricingReview: needsSelection
+        ? "Confirm the package before quoting. A draft configuration is not a plan selection."
+        : "Catalog estimate only. Verify the agreed monthly price and any separate setup fee or waiver before checkout.",
     },
     core,
     features,

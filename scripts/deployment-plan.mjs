@@ -1,9 +1,18 @@
+import { parseArgs } from "node:util";
 import { TenantRegistry } from "../src/recovery/tenant-registry.js";
 import { deploymentPlan } from "../src/onboarding/deployment-plan.js";
 
 const dir = process.env.TENANT_CONFIG_DIR || "./config/tenants";
-const tenantId = process.argv[2] || "";
-const foundingPartner = process.argv.includes("--standard") ? false : true;
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { standard: { type: "boolean" }, founding: { type: "boolean" } },
+});
+if (positionals.length > 1 || (values.standard && values.founding)) {
+  console.error("Usage: deployment-plan.mjs [tenantId] [--standard | --founding]");
+  process.exit(2);
+}
+const tenantId = positionals[0] || "";
+const foundingPartner = values.founding === true;
 const registry = await TenantRegistry.loadDirectory(dir);
 
 const tenants = tenantId
