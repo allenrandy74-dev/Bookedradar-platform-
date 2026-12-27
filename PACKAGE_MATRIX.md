@@ -4,7 +4,16 @@ This document is the customer-facing source of truth for package positioning. Ea
 
 ## Package ladder
 
-### 1. RadarAnswer — $99/month
+### 1. RadarStarter — $49/month
+
+Includes 75 voice minutes each month for AI answering and callback notes only. The team can receive the caller’s name, phone number, address, service issue and preferred callback time. The shop returns the call and confirms any visit.
+
+Before activation, agree on how to count usage, how to handle calls beyond the allowance, any extra fees and where to route calls if the service is unavailable. Test delivery with the shop. Live transfers, customer texting, automated follow-up, CRM automation, booking and dispatch require other arrangements.
+
+### 2. RadarAnswer — $99/month
+
+Includes 200 voice minutes each month.
+
 **Purpose:** Make sure the business answers professionally, captures the right information, and gets urgent callers to a person.
 
 **Includes**
@@ -44,7 +53,9 @@ Businesses that mainly want professional call coverage and lead capture without 
 
 ---
 
-### 2. RadarRecover — $179/month
+### 3. RadarRecover — $179/month
+
+Includes 350 voice minutes each month.
 **Founding Partner:** $397/month, setup waived.
 
 **Purpose:** Everything in RadarAnswer, plus actively identify and recover opportunities the business would otherwise lose.
@@ -88,7 +99,9 @@ Home-service businesses that already get valuable inbound leads but lose revenue
 
 ---
 
-### 3. RadarGrow — $249/month
+### 4. RadarGrow — $249/month
+
+Includes 500 voice minutes each month.
 **Founding Partner:** $597/month, setup waived.
 
 **Purpose:** Everything in RadarRecover, plus help protect recurring revenue and strengthen the customer's long-term customer base.
@@ -122,7 +135,9 @@ Businesses with maintenance agreements, recurring service, meaningful appointmen
 
 ---
 
-### 4. RadarSchedule — $349/month
+### 5. RadarSchedule — $349/month
+
+Includes 700 voice minutes each month.
 **Founding Partner:** $797/month, setup waived.
 
 **Purpose:** Everything in RadarGrow, plus simple live booking into an approved connected calendar.
@@ -165,7 +180,7 @@ Businesses where a straightforward appointment can be booked into a calendar wit
 
 ---
 
-### 5. RadarDispatch — Custom pricing
+### 6. RadarDispatch — Custom pricing
 **Purpose:** Full operational scheduling and field-service dispatch.
 
 **Everything in RadarSchedule, plus an approved custom operating scope that may include**
@@ -201,6 +216,8 @@ Larger or higher-volume service companies with meaningful scheduling/dispatch co
 
 ## Simple escalation story
 
+**RadarStarter** takes occasional calls and notes who to call back.
+
 **RadarAnswer:** Answer the opportunity.  
 **RadarRecover:** Recover the opportunity.  
 **RadarGrow:** Grow and retain the customer.  
@@ -211,6 +228,7 @@ Larger or higher-volume service companies with meaningful scheduling/dispatch co
 
 Never sell a higher tier by listing more technology. Explain the additional business outcome:
 
+- Starter covers occasional calls while the team is busy.
 - Answer → fewer missed calls and less office interruption.
 - Recover → less lost revenue and provable ROI.
 - Grow → stronger recurring revenue, reviews and customer retention.

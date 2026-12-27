@@ -1,40 +1,39 @@
-# BookedRadar Customer FAQ
+# BookedRadar customer questions
 
-## What is BookedRadar?
-BookedRadar is a customer-response system for service businesses. It can handle selected incoming calls, gather useful lead information, and route or organize follow-up based on the business's rules.
+## How much does it cost?
 
-## Do I have to replace my business phone number?
-The intended setup is to preserve the customer's existing public number whenever the selected phone provider/routing setup supports forwarding or overflow routing.
+RadarStarter costs **$49 a month for 75 included voice minutes**. Our AI answers in your shop’s name and sends your team a callback note. Your team returns the call and confirms any visit.
 
-## When can BookedRadar answer?
-The business chooses. Common starting options are after-hours, unanswered calls, busy/overflow calls, or selected hours.
+For more coverage, RadarAnswer includes 200 voice minutes for $99 a month. [Compare the plans](https://www.bookedradar.com/pricing.html).
 
-## What information can it collect?
-A tenant can be configured to collect caller name, callback number, exact service address, service need, urgency, preferred timing and notes.
+## What does a callback note tell me?
 
-## Can a caller reach a person?
-Human escalation can be configured. The exact transfer and notification behavior is tested for the customer before activation.
+The note can include a name, callback number, service address, the problem and a good time to call. For example, a plumbing note might say “Only the kitchen sink is slow. The tub drains normally. Call Sam before noon.”
 
-## Where does the information go?
-That depends on how the business works today. BookedRadar can be configured around supported customer-management and notification systems. The onboarding process asks in plain language where the business currently keeps leads.
+## What happens if I use all 75 minutes?
 
-## Do I need special software?
-Not necessarily. The Quick Start asks about the tools already used. BookedRadar determines which connections are needed and provides simple instructions only for customer-required actions.
+Before we activate paid service, we agree with you on how minutes count, where calls go if the service is unavailable, what happens beyond the allowance and any additional costs. We review any setup or provider charges with you first.
 
-## Does BookedRadar quote prices?
-Only if the customer explicitly approves pricing rules and the tenant is configured for it. Otherwise it should not invent or promise prices.
+## Can I keep my phone number?
 
-## Can it schedule appointments?
-The $497 pilot collects appointment requests and preferred times; your team confirms availability. Direct calendar booking, full-time scheduling and dispatch are separately scoped and priced. These services require approved scheduling rules, supported integrations and acceptance testing before activation.
+If your provider supports forwarding, your team can pick up first. You can also choose after-hours coverage. We test the route together before you approve live calls.
 
-## What happens with emergencies?
-The customer defines urgent and emergency handling rules. BookedRadar must follow approved safety/escalation boundaries and must not diagnose hazardous situations.
+## Does RadarStarter include transfers or scheduling?
 
-## How long does setup take?
-The initial Quick Start is designed to take about 10 minutes. Technical configuration and testing happen afterward, with the customer shown only the steps that require their participation.
+RadarStarter covers answering and callback notes only. If you need transfers, customer texts, follow-up or CRM automation, ask us which plan fits. An unanswered transfer can reach voicemail. Calendar booking and dispatch require separate setup, testing and approval.
 
-## Can I test it before customers use it?
-Yes. Automated/synthetic checks come first, followed by a controlled customer acceptance test before activation.
+## Can I try it first?
 
-## What happens after launch?
-Early pilots are monitored closely. BookedRadar reviews lead completeness, transfers, integration delivery and failures, then uses attributable outcomes for RadarProof reporting where applicable.
+[Request a free pilot](https://www.bookedradar.com/try.html). Qualified shops can try up to 14 days or 25 real calls, whichever comes first, subject to availability. No card or automatic billing. We agree on what counts and who gets the notes. Paid service requires your separate approval.
+
+## Can BookedRadar give a price for a repair?
+
+Your team controls quotes. We use pricing instructions only when you explicitly approve them and your service configuration supports them.
+
+## How do you handle urgent calls?
+
+We review your instructions and fallback plan before activation. BookedRadar does not diagnose hazards or replace emergency services.
+
+## What will you need from me?
+
+Tell us when to answer, which questions matter and where to send the notes. Try a test call and check the note with your office. We review the results with you so you can decide whether to continue.

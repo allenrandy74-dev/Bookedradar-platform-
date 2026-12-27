@@ -1,16 +1,17 @@
 # BookedRadar Service Scope & Pricing
 
-## Recommended launch pricing
+## Monthly plans and included voice minutes
 
 | Package | Standard monthly | Included monthly voice minutes (standard) | Standard setup | Founding Partner monthly | Founding setup |
 | --- | ---: | ---: | ---: | ---: | ---: |
+| RadarStarter | $49 | 75 | Agree before activation | N/A | N/A |
 | RadarAnswer | $99 | 200 | $199 | $149 | Waived |
 | RadarRecover | $179 | 350 | $499 | $397 | Waived |
 | RadarGrow | $249 | 500 | $749 | $597 | Waived |
 | RadarSchedule | $349 | 700 | $999 | $797 | Waived |
 | RadarDispatch | Custom | Custom | Custom | Custom | Custom |
 
-These prices position BookedRadar above commodity answering services while remaining in the same general range as higher-touch AI receptionist/automation offerings. The pricing assumes BookedRadar is being sold as an operating and revenue-recovery layer, not simply by the minute.
+RadarStarter is for occasional coverage. Confirm the note recipient, test the fallback route and agree on what happens beyond the 75-minute monthly allowance before activation. Quote any extra costs first. Use a separate approved order for paid service. Existing customer agreements and rates stay in place.
 
 Use the signed Founding Partner terms or custom RadarDispatch scope to determine the voice allowance for those orders. Before activation, record in the service order how voice minutes are counted, what happens when the included minutes are used, any agreed overage rate and billing terms, and any separate SMS or provider charges. See [published pricing](https://www.bookedradar.com/pricing.html).
 
@@ -18,6 +19,7 @@ Founding Partner pilots should use a clearly stated fair-use provision with no s
 
 ### Package intent
 
+- **RadarStarter** includes AI answering and callback notes only. The shop returns calls and confirms visits. Transfers, outbound follow-up, customer texting, CRM automation, booking and dispatch are outside this plan.
 - **RadarAnswer:** answering, intake, escalation, caller continuity, spam screening, bilingual handling, Knowledge Gap Radar and owner visibility.
 - **RadarRecover:** RadarAnswer plus missed-call/web-lead/estimate/cancellation recovery, RadarProof, Revenue Leak Radar, Owner Brief, Opportunity Timeline, Customer 360 and Review Radar.
 - **RadarGrow:** RadarRecover plus membership-renewal intelligence and No-Show Guard after messaging/provider approval.
@@ -26,9 +28,9 @@ Founding Partner pilots should use a clearly stated fair-use provision with no s
 
 ## Proof Pilot evaluation
 
-The Proof Pilot is a capped evaluation for qualified businesses: after-hours OR overflow coverage, up to 14 days or 25 real calls, whichever comes first. Customer-specific scope, acceptance, human escalation and rollback must be agreed before activation. There is no automatic paid conversion or scope expansion.
+Qualified businesses may request free after-hours or overflow coverage for up to 14 days or 25 real calls, whichever comes first, subject to capacity. No card or automatic billing. Confirm what counts, test the fallback route and get customer approval before going live.
 
-Evaluate outcomes before choosing a separate paid continuation order. A Founding Partner monthly price is not the Proof Pilot itself. Any evaluation charges or provider-cost treatment must be expressly stated in the approved customer scope; do not invent them.
+BookedRadar charges no evaluation or provider fees for the agreed free pilot. Paid continuation requires separate approval of the price and scope.
 
 ## Founding Partner paid continuation
 

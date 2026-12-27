@@ -89,12 +89,19 @@ test("every monthly plan, included minute figure and custom dispatch quote are e
   for (const opts of [{}, enabled]) {
     const s = buildSalesInstructions(opts);
     for (const [name, price, mins] of [
-      ["RadarAnswer", 99, 200], ["RadarRecover", 179, 350],
+      ["RadarStarter", 49, 75], ["RadarAnswer", 99, 200], ["RadarRecover", 179, 350],
       ["RadarGrow", 249, 500], ["RadarSchedule", 349, 700],
     ]) {
       assert.ok(s.includes(name + " is $" + price + " a month with " + mins + " included voice minutes"));
     }
-    assert.equal((s.match(/\$\d+/g) || []).length, 4);
+    assert.equal((s.match(/\$\d+/g) || []).length, 5);
+    assert.match(s, /start with RadarStarter/);
+    assert.ok(s.indexOf("RadarStarter is") < s.indexOf("RadarAnswer is"));
+    assert.match(s, /AI answering and callback notes only/);
+    assert.match(s, /shop returns calls and confirms visits/);
+    assert.match(s, /Do not include live transfers, outbound follow-up, texting, booking, dispatch or CRM automation/);
+    assert.match(s, /Before activation, agree on how minutes count, what happens beyond the allowance, any extra charges and the fallback route/);
+    assert.match(s, /Existing agreements stay in place/);
     assert.match(s, /RadarDispatch requires a custom quote/);
     assert.match(s, /setup fees, overage rates, text allowances and provider charges are not specified/);
     assert.match(s, /No automatic billing or paid conversion/);
@@ -104,7 +111,7 @@ test("every monthly plan, included minute figure and custom dispatch quote are e
     assert.match(s, /No card is needed to apply/);
     assert.match(s, /does not reserve a date/);
     assert.match(s, /randy@bookedradar.com/);
-    assert.match(s, /Start My Free Pilot/);
+    assert.match(s, /select “Free pilot”/);
   }
 });
 

@@ -1,4 +1,4 @@
-# BookedRadar Founding Customer Sales Playbook
+# BookedRadar Sales Playbook
 
 ## Core promise
 BookedRadar helps service businesses respond when their team cannot get to the phone, capture the information needed for follow-up, and hand important opportunities to a real person when appropriate.
@@ -15,7 +15,7 @@ Keep discovery short:
 6. Would the owner prefer to start with after-hours, unanswered calls, or a small pilot?
 
 ## Demonstration
-Show only capabilities that are production-verified for the prospect's proposed configuration:
+For RadarStarter, demonstrate answering and the callback note only. For other packages, show only capabilities verified for the shop’s configuration.
 - Business-specific greeting
 - Caller name and callback number
 - Exact service address
@@ -38,7 +38,7 @@ If the business is interested:
 7. Customer approves the pilot.
 8. Activate only the agreed routing scope.
 
-## Founding-customer pilot
+## Free pilot
 Proof Pilot scope: after-hours OR overflow calls.
 
 Before offering a commercial price, use the approved BookedRadar pricing sheet. Do not improvise discounts or contractual terms.
@@ -65,10 +65,18 @@ Each tenant must have an escalation/rollback path and pass readiness testing bef
 ## Sales rule
 Use the Package Matrix to distinguish purchased scope from activated capabilities. Demonstrate only the verified configuration. Describe included but gated capabilities with their remaining setup and acceptance requirements; never represent them as active.
 
-## Current evaluation and paid-continuation boundary — September 29, 2026
+## When someone asks about price
 
-The Proof Pilot is an evaluation for qualified businesses: after-hours OR overflow, up to 14 days or 25 real calls, whichever comes first. Customer scope, acceptance, human escalation and rollback come first. There is no automatic paid conversion or scope expansion.
+“RadarStarter is $49 a month for 75 voice minutes. Our AI answers in your shop’s name and sends you a callback note. Your team calls back and confirms any visit.”
 
-Paid continuation is a separate decision and order. RadarRecover is $497/month standard or $397/month for an approved Founding Partner, with founding setup waived where approved. Use `../SERVICE_SCOPE_AND_PRICING.md` for the full current ladder and setup fees. State coverage, usage, integrations and separate costs in the order; do not promise unlimited usage or surprise overage charges.
+Ask how many calls the shop would forward and how long they usually last. For example, 25 calls averaging three minutes use 75 minutes. This estimate depends on the agreed counting rules. If the shop needs more coverage, compare RadarAnswer at $99 for 200 minutes. For approved follow-up, discuss RadarRecover at $179 for 350 minutes.
 
-Appointment requests remain confirm-only. RadarSchedule live calendar booking requires separate approval and acceptance. Technician assignment, travel-aware routing and full dispatch are custom RadarDispatch scope. Entitled features remain gated until their customer-specific setup, consent and acceptance checks pass.
+### “We already use Quo.”
+
+Ask what the person returning a call still has to find out. Give both services the same fictional example. Correct an address and ask for a callback tomorrow morning. Compare the notes. Verify forwarding support and any added costs before promising overflow coverage.
+
+### Pilot and paid service
+
+Qualified shops can try up to 14 days or 25 real calls, whichever comes first, subject to capacity. No card or automatic billing. Test the setup together before the customer approves live calls.
+
+Before paid activation, agree on the scope, recipients, fallback route, usage counting, what happens beyond the allowance and any extra costs. Obtain separate approval for paid service. Preserve existing agreements. Check the [current price sheet](../SERVICE_SCOPE_AND_PRICING.md). Never promise a live transfer, outbound work, customer texting, CRM automation, booking or dispatch with RadarStarter.

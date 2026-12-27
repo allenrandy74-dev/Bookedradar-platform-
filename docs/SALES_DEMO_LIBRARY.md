@@ -220,7 +220,7 @@ Show value:
 ---
 
 # 6 — Full Scheduling / Dispatch Discovery Demo
-This is **not included in the standard $497 pilot** unless separately scoped and agreed.
+During the free pilot and on RadarStarter, the shop confirms visits. Live scheduling and dispatch each require separate scope, approval and testing.
 
 Synthetic business: **Demo Service Scheduler**
 

@@ -48,8 +48,8 @@ Do not ask the customer to configure phone technology during this step.
    - No
    - Sometimes
    Follow-up: Should we collect appointment requests for your team, or would you like
-   a separate quote for direct scheduling/dispatch? The $497 pilot collects requests;
-   it does not confirm calendar appointments.
+   a separate quote for scheduling or dispatch? During the free pilot, your team
+   confirms any visit. RadarStarter covers AI answering and callback notes only.
 11. Anything else you want BookedRadar to know?
 
 ## Step 4 — Review

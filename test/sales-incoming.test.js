@@ -51,6 +51,10 @@ test('only the official line omits idle prompts on the actual acceptance payload
   await acceptRealtimeCall({apiKey:'test',callId:'demo',model:'mock',voice:'marin',instructions:'demo',tools:[]});
   const [sales,demo]=bodies;
   assert.ok(!sales.instructions.includes(SALES_GREETING));
+  assert.match(sales.instructions,/RadarStarter is \$49 a month with 75 included voice minutes\. Its focus is AI answering and callback notes only\./);
+  assert.match(sales.instructions,/RadarAnswer is \$99 a month with 200 included voice minutes/);
+  assert.match(sales.instructions,/14 days or 25 real calls, whichever comes first/);
+  assert.doesNotMatch(demo.instructions,/RadarStarter/);
   const {idle_timeout_ms,...spoken}=demo.audio.input.turn_detection;
   assert.equal(idle_timeout_ms,10000);
   assert.equal(spoken.create_response,true);
