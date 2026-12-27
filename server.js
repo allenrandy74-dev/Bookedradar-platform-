@@ -1,3 +1,4 @@
+import { startStarterAccounting } from "./src/starter/runtime.js";
 import { createSalesLine } from "./src/sales-line.js";
 import { discoverVoiceLine } from "./src/voice-line-discovery.js";
 import { createSalesDemoHandler } from "./src/sales-demo.js";
@@ -565,6 +566,10 @@ billing = await createBilling({
 routes.post('/stripe/webhook', (req, res) => billing
   ? billing.webhook(req, res)
   : res.status(503).json({ ok: false, error: 'billing_unavailable' }));
+const starterAccounting = await startStarterAccounting({
+  stores: postgresStores, billing, registry, trackWork, isDraining: () => callLifecycle.isDraining(),
+  accountSid: TWILIO_ACCOUNT_SID, authToken: TWILIO_AUTH_TOKEN,
+});
 if (billing) app.use('/api/v1/billing', billing.api);
 if (billing?.continuation) {
   app.use('/api/v1/public/continuation', createRateLimiter({ windowMs: 60_000, max: 20 }), billing.continuation);
@@ -1223,6 +1228,7 @@ async function executeTool({
 
 
 async function attachSideband({
+  starterCall,
   callId,
   callerNumber,
   tenant,
@@ -1300,7 +1306,9 @@ async function attachSideband({
       let event;
       try {
         event = JSON.parse(raw.toString());
+        starterCall?.observe(event);
       } catch {
+        starterCall?.error();
         return;
       }
 
@@ -1403,6 +1411,8 @@ async function attachSideband({
         let output;
         if (toolCall.name === "transfer_to_human") greetingTurns.release("human_transfer");
         try {
+          if (starterCall && !["capture_lead","end_call"].includes(toolCall.name))
+            throw Error("starter_tool_unavailable");
           output = await executeTool({
             name: toolCall.name,
             toolCallId: dedupeKey,
@@ -1431,7 +1441,7 @@ async function attachSideband({
         }
         if (toolCall.name === "end_call" && output.ended) {
           greeting.stop();
-          try { ws.close(); } catch {}
+          try { if (starterCall) ws.close(1000); else ws.close(); } catch {}
           return;
         }
         if (toolCall.name === "transfer_to_human") transferHold.stop({ restore: true });
@@ -1471,6 +1481,7 @@ async function attachSideband({
   });
 
   ws.on("error", (error) => {
+    starterCall?.error();
     recordCallMilestone(callId, "sideband.error", {
       ok: false,
       reason: "websocket_error",
@@ -1482,7 +1493,8 @@ async function attachSideband({
       message: "websocket_error",
     }));
   });
-  ws.on("close", () => {
+  ws.on("close", (code) => {
+    if (starterCall) trackWork("starter_finalization", () => starterCall.close(code, fallbackStarted));
     trackWork("call_finalization", async () => {
       await Promise.allSettled([...pendingSidebandWork]);
       const call = await state.getCall(callId);
@@ -1551,6 +1563,17 @@ async function handleIncomingCall(event) {
   });
   if (pilotAdmission.handled) return;
 
+  let starterCall;
+  if (String(tenant?.commercial?.serviceProfile || "").trim().toLowerCase() === "starter" &&
+      tenant?.commercial?.proofPilot?.enabled !== true) {
+    starterCall = await starterAccounting.admit({
+      tenant, callId, headers: sipHeaders,
+      reject: args => rejectRealtimeCall({ apiKey: OPENAI_API_KEY, ...args }),
+      end: id => callLifecycle.end(id),
+    });
+    if (!starterCall) return;
+  }
+
   const acceptanceOptions = await preparePilotCall({
     pilotEnabled: tenant?.commercial?.proofPilot?.enabled === true,
     reject: () => rejectRealtimeCall({ apiKey: OPENAI_API_KEY, callId,
@@ -1601,15 +1624,24 @@ async function handleIncomingCall(event) {
         apiKey: OPENAI_API_KEY,
         callId,
         model: tenant?.integrations?.phone?.model || OPENAI_REALTIME_MODEL,
-        instructions,
+        instructions: starterCall ? instructions + "\nFor this answering-only line, collect a callback note. The shop calls back and confirms visits. Do not offer transfers, texts, scheduling or dispatch." : instructions,
         voice: tenant?.integrations?.phone?.voice || OPENAI_VOICE,
-        tools: toolsForTenant(tools, tenant),
+        tools: starterCall ? (toolsForTenant(tools, tenant) || [])
+          .filter(tool => ["ask_routine_callback","capture_lead","end_call"].includes(tool.name)) : toolsForTenant(tools, tenant),
         inputTranscription: inputTranscriptionForTenant(tenant),
       };
     },
+  }).catch(async error => {
+    if (starterCall) await starterCall.setupFailed();
+    throw error;
   });
 
-  await acceptRealtimeCall(acceptanceOptions);
+  try { await acceptRealtimeCall(acceptanceOptions); }
+  catch (error) {
+    if (starterCall) await starterCall.acceptFailed();
+    throw error;
+  }
+  if (starterCall) await starterCall.accepted(acceptanceOptions);
 
   const acceptanceMs = Date.now() - receivedAt;
   recordCallMilestone(callId, "call.accepted", { latencyMs: acceptanceMs });
@@ -1623,7 +1655,11 @@ async function handleIncomingCall(event) {
     dialed_number: maskPhone(dialedNumber) || null,
   }));
 
-  await attachSideband({ callId, callerNumber, tenant });
+  try { await attachSideband({ callId, callerNumber, tenant, starterCall }); }
+  catch (error) {
+    if (starterCall) await starterCall.close(1006);
+    throw error;
+  }
 }
 
 const requireIngest = requireBearer(BOOKEDRADAR_INGEST_TOKEN, "ingest_token");

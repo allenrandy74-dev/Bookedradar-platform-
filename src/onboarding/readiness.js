@@ -1,3 +1,4 @@
+import { readyRoute } from "../starter/ledger.js";
 import { humanTransferTarget } from "../recovery/tenant-registry.js";
 import { validateTenant } from "../recovery/tenant.js";
 import { buildTenantAdapters, bookingAdapterForTenant, wixCredentialsForTenant } from "../integrations/tenant-adapters.js";
@@ -112,6 +113,11 @@ export function tenantReadiness(tenant, { env = process.env } = {}) {
   if (!escalationReady) add(blockers, "human_escalation", "Human escalation phone must be a valid E.164 number.");
 
   const pilot = proofPilotReadiness(tenant?.commercial?.proofPilot || {});
+  if (selectedProfile?.id === "starter" && !pilot.enabled) {
+    const ready = readyRoute(tenant?.commercial?.starter);
+    checks.push({ code: "starter_fallback", ok: ready });
+    if (!ready) add(blockers, "starter_fallback", "Paid RadarStarter requires documented usage terms and a tested, customer-approved carrier fallback.");
+  }
   if (pilot.enabled) {
     const fallback = pilotFallbackReadiness(tenant.commercial.proofPilot);
     checks.push({ code: "proof_pilot_fallback", ok: fallback.ready });

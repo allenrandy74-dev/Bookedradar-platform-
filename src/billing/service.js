@@ -1,3 +1,4 @@
+import { matchesInvoice } from '../starter/receipts.js';
 import { createHash } from 'node:crypto';
 
 export const BILLING_EVENTS = [
@@ -453,7 +454,7 @@ export class BillingService {
 
       let sub = await this.stripe.subscriptions.retrieve(
         subscriptionId,
-        { expand: ['latest_invoice'] }
+        { expand: a.profileId === 'starter' ? ['latest_invoice.amount_paid_off_stripe'] : ['latest_invoice'] }
       );
       const plan = this.accountPlan(a);
 
@@ -485,7 +486,7 @@ export class BillingService {
       ) {
         sub = await this.stripe.subscriptions.update(sub.id, {
           payment_settings: { payment_method_types: ['us_bank_account', 'card'] },
-          expand: ['latest_invoice'],
+          expand: a.profileId === 'starter' ? ['latest_invoice.amount_paid_off_stripe'] : ['latest_invoice'],
         });
       }
 
@@ -506,6 +507,21 @@ export class BillingService {
       a.stripeStatus = sub.status;
       a.status = billingState(sub, plan.expectedAmountCents);
       a.currentPeriodEnd = items[0].current_period_end || sub.current_period_end || null;
+      if (plan.profileId === 'starter') {
+        // Use Stripe's subscription interval. Webhook time and invoice creation
+        // can differ from the renewal boundary. Never carry a stale start over.
+        const item = sub.items?.data?.[0];
+        const start = item?.current_period_start ?? sub.current_period_start;
+        const end = item?.current_period_end ?? sub.current_period_end;
+        a.currentPeriodStart =
+          sub.id === subscriptionId && id(sub.customer) === a.customerId &&
+          sub.items?.data?.length === 1 && id(item.price) === plan.priceId && item.quantity === 1 &&
+          Number.isSafeInteger(start) && start > 0 && Number.isSafeInteger(end) &&
+          start < end && end === a.currentPeriodEnd && matchesInvoice(sub.latest_invoice, {
+            customerId:a.customerId, subscriptionId:sub.id, priceId:plan.priceId,
+            latestInvoiceId:id(sub.latest_invoice), currentPeriodStart:start, currentPeriodEnd:end,
+          }, id(sub.latest_invoice)) ? start : null;
+      }
       a.scheduledCancellationAt =
         sub.cancel_at ||
         (sub.cancel_at_period_end ? a.currentPeriodEnd : null);
