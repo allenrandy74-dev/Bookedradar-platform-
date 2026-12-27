@@ -117,6 +117,25 @@ export const SERVICE_PROFILES = Object.freeze({
       transcriptRetentionApproved: false,
     }),
   }),
+  starter: Object.freeze({
+    id: "starter",
+    name: "RadarStarter",
+    description: "AI voice intake and callback notes. The office confirms visits.",
+    // Commercial allowance only. No usage billing or automatic overages.
+    pricing: Object.freeze({ monthlyUsd: 49, includedVoiceMinutes: 75 }),
+    features: Object.freeze({
+      callerMemory: false, spamScreening: true, transcriptHistory: false,
+      callerTexting: false, twoWaySms: false, webChat: false,
+      knowledgeGapLearning: false, membershipRadar: false, noShowGuard: false,
+      reviewRadar: false, languages: Object.freeze(["en"]),
+    }),
+    integrations: Object.freeze({
+      smsEnabled: false, webChatEnabled: false, calendarEnabled: false,
+    }),
+    policies: Object.freeze({
+      bookingMode: "confirm_only", recordCalls: false, transcriptRetentionApproved: false,
+    }),
+  }),
 });
 
 export function serviceProfile(id = "recover") {
@@ -137,7 +156,8 @@ export function applyServiceProfile(tenant, profileId = "recover") {
     ...(next.commercial || {}),
     serviceProfile: profile.id,
     serviceProfileName: profile.name,
-    serviceTier: profile.id === "schedule" ? "scheduling" : "founding_partner_pilot",
+    serviceTier: profile.id === "starter" ? "standard" :
+      profile.id === "schedule" ? "scheduling" : "founding_partner_pilot",
     entitlements: clone(profile.features),
     pricing: clone(profile.pricing),
     dispatchMode: "shadow",
@@ -195,6 +215,15 @@ export function applyServiceProfile(tenant, profileId = "recover") {
   next.integrations.calendar = {
     ...(next.integrations.calendar || {}),
   };
+
+  if (profile.id === "starter") {
+    // A draft may come from a higher tier. Never carry its live flags forward.
+    next.policies.bookingMode = "confirm_only";
+    next.policies.transcriptRetentionApproved = false;
+    next.commercial.schedulingApproved = false;
+    next.integrations.sms.enabled = false;
+    next.integrations.webChat.enabled = false;
+  }
 
   // Never allow live booking merely because RadarSchedule was selected.
   if (next.policies.bookingMode !== "live_booking") {

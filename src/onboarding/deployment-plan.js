@@ -33,7 +33,7 @@ export function deploymentPlan(tenant, { env = process.env, foundingPartner = tr
   const readiness = tenantReadiness(tenant, { env });
   const actual = deployableCapabilities(tenant);
   const entitlements = tenant?.commercial?.entitlements || profile.features || {};
-  const price = foundingPartner
+  const price = foundingPartner && profile.id !== "starter"
     ? {
         monthlyUsd: profile.pricing.foundingMonthlyUsd,
         setupUsd: profile.pricing.foundingSetupUsd,
@@ -41,7 +41,9 @@ export function deploymentPlan(tenant, { env = process.env, foundingPartner = tr
       }
     : {
         monthlyUsd: profile.pricing.monthlyUsd,
-        setupUsd: profile.pricing.standardSetupUsd,
+        ...(profile.id === "starter"
+          ? { includedVoiceMinutes: profile.pricing.includedVoiceMinutes }
+          : { setupUsd: profile.pricing.standardSetupUsd }),
         label: "Standard",
       };
 

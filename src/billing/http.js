@@ -36,6 +36,19 @@ function buildPriceCatalog(env) {
       } : null,
     };
   }
+  // Optional standard-only lane. Keep all eight required prices unchanged.
+  const starterId = env.STRIPE_PRICE_STARTER_STANDARD;
+  if (env.BOOKEDRADAR_STARTER_BILLING_ENABLED === 'true' &&
+      typeof starterId === 'string' && /^price_[a-zA-Z0-9_]+$/.test(starterId) &&
+      starterId !== env.STRIPE_PRICE_ID &&
+      !Object.values(catalog).some(entry =>
+        [entry.standard?.priceId, entry.founding?.priceId].includes(starterId))) {
+    const { name, pricing } = serviceProfile('starter');
+    catalog.starter = { standard: {
+      priceId: starterId, profileName: name, monthlyUsd: pricing.monthlyUsd,
+      expectedAmountCents: pricing.monthlyUsd * 100,
+    }, founding: null };
+  }
   return catalog;
 }
 
@@ -109,9 +122,22 @@ export async function createBilling({
     mode,
   });
 
+  // A missing or invalid optional price cannot block existing live accounts.
+  const optionalStarter = priceCatalog.starter;
+  delete priceCatalog.starter;
   const validatedPackagePrices = mode === 'live'
     ? await service.validateConfiguredPriceCatalog()
     : null;
+  if (optionalStarter) {
+    try {
+      await service.validatePrice({ ...optionalStarter.standard, profileId: 'starter' });
+      priceCatalog.starter = optionalStarter;
+      if (validatedPackagePrices) validatedPackagePrices.starter = { standard: true, founding: false };
+    } catch {
+      // Fail closed for Starter, including provider lookup failures.
+      if (validatedPackagePrices) validatedPackagePrices.starter = { standard: false, founding: false };
+    }
+  }
 
   const api = express.Router();
   const routes = trackedRoutes(api, trackWork);

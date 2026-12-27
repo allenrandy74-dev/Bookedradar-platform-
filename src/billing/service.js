@@ -47,6 +47,19 @@ function normalizedPlan(plan = {}) {
   };
 }
 
+function requireStarterSession(session, account, method) {
+  let url;
+  try { url = new URL(session.url); } catch { throw new BillingError('checkout_unconfirmed', 503); }
+  if (!session.id || session.status !== 'open' || session.mode !== 'subscription' ||
+      session.livemode !== (account.mode === 'live') || id(session.customer) !== account.customerId ||
+      session.client_reference_id !== account.tenantId || session.currency !== 'usd' ||
+      session.amount_total !== account.expectedAmountCents || session.payment_method_types?.length !== 1 ||
+      session.payment_method_types[0] !== (method === 'ach' ? 'us_bank_account' : 'card') ||
+      url.origin !== 'https://checkout.stripe.com' || url.username || url.password) {
+    throw new BillingError('checkout_unconfirmed', 503);
+  }
+}
+
 export class BillingService {
   constructor({
     stripe,
@@ -77,9 +90,18 @@ export class BillingService {
   }
 
   resolvePlan({ tenantId, profileId = '', foundingPartner } = {}) {
+    const configuredProfile = String(this.tenantProfile?.(tenantId) || '').trim().toLowerCase();
     const explicitPackageRequest =
       Boolean(String(profileId || '').trim()) ||
       typeof foundingPartner === 'boolean';
+
+    const requestedStarter = String(profileId || '').trim().toLowerCase() === 'starter';
+    if (requestedStarter || configuredProfile === 'starter') {
+      if (!requestedStarter || configuredProfile !== 'starter' ||
+          foundingPartner !== false || /^demo-/i.test(tenantId)) {
+        throw new BillingError('starter_standard_selection_required', 400);
+      }
+    }
 
     // Preserve the existing validated $497 test-pilot lane only in test mode.
     if (!explicitPackageRequest) {
@@ -97,7 +119,6 @@ export class BillingService {
       });
     }
 
-    const configuredProfile = String(this.tenantProfile?.(tenantId) || '').trim().toLowerCase();
     const requestedProfile = String(profileId || configuredProfile || '').trim().toLowerCase();
     if (!requestedProfile) throw new BillingError('service_profile_required', 400);
     if (configuredProfile && requestedProfile !== configuredProfile) {
@@ -114,7 +135,8 @@ export class BillingService {
       profileId: requestedProfile,
       billingTier: tier,
       foundingPartner: founding,
-      setupFeeWaived: founding ? true : Number(plan.setupFeeUsd || 0) === 0,
+      // For Starter the signed agreement governs setup. Do not invent a waiver.
+      setupFeeWaived: requestedStarter ? false : founding || Number(plan.setupFeeUsd || 0) === 0,
     });
   }
 
@@ -135,6 +157,12 @@ export class BillingService {
     if (!plan?.priceId) throw new BillingError('package_price_not_configured', 503);
     const p = await this.stripe.prices.retrieve(plan.priceId);
     if (
+      (plan.profileId === 'starter' && (
+        p.id !== plan.priceId || plan.expectedAmountCents !== 4900 ||
+        plan.monthlyUsd !== 49 || p.billing_scheme !== 'per_unit' ||
+        p.recurring?.usage_type !== 'licensed' || p.transform_quantity ||
+        (p.unit_amount_decimal != null && Number(p.unit_amount_decimal) !== 4900)
+      )) ||
       p.livemode !== this.live ||
       !p.active ||
       p.currency !== 'usd' ||
@@ -196,7 +224,13 @@ export class BillingService {
     const plan = this.resolvePlan({ tenantId, profileId, foundingPartner });
 
     return this.store.transaction(async data => {
-      if (data.accounts[tenantId]) return data.accounts[tenantId];
+      const existing = data.accounts[tenantId];
+      if (existing) {
+        if ((plan.profileId === 'starter' || existing.profileId === 'starter') &&
+            plan.profileId !== existing.profileId) throw new BillingError('billing_profile_mismatch');
+        return existing;
+      }
+      if (plan.profileId === 'starter') await this.validatePrice(plan);
 
       const foundingAccounts = Object.values(data.accounts)
         .filter(account => account.foundingPartner !== false);
@@ -259,6 +293,16 @@ export class BillingService {
         throw new BillingError('continuation_pending');
       }
       const plan = this.accountPlan(a);
+      if (plan.profileId === 'starter' ||
+          String(this.tenantProfile?.(tenantId) || '').trim().toLowerCase() === 'starter') {
+        const selected = this.resolvePlan(a);
+        if (!this.tenantExists(tenantId) || a.tenantId !== tenantId || a.mode !== this.mode ||
+            a.qualified !== true || a.agreementAccepted !== true ||
+            ['profileId','priceId','billingTier','expectedAmountCents','monthlyUsd','profileName',
+             'setupFeeWaived','foundingPartner'].some(k => a[k] !== selected[k])) {
+          throw new BillingError('starter_order_mismatch');
+        }
+      }
       await this.validatePrice(plan);
 
       const subscriptions = await this.stripe.subscriptions.list({
@@ -272,6 +316,11 @@ export class BillingService {
 
       if (a.checkoutId) {
         const previous = await this.stripe.checkout.sessions.retrieve(a.checkoutId);
+        if (plan.profileId === 'starter') {
+          if (previous.id !== a.checkoutId || id(previous.customer) !== a.customerId ||
+              previous.livemode !== this.live) throw new BillingError('checkout_unconfirmed', 503);
+          if (previous.status === 'open') requireStarterSession(previous, a, a.checkoutMethod);
+        }
         if (previous.status === 'open' && a.checkoutMethod === method) {
           return {
             url: previous.url,
@@ -292,7 +341,8 @@ export class BillingService {
       }
 
       a.checkoutGeneration += 1;
-      const planLabel = `${plan.profileName}: $${plan.monthlyUsd}/month`;
+      const planLabel = `${plan.profileName}: $${plan.monthlyUsd}/month` +
+        (plan.profileId === 'starter' ? ' including 75 voice minutes' : '');
       const fee = claimContinuation ? a.acceptedContinuation.offer.setupFeeUsd : null;
       const setupLabel = plan.setupFeeWaived || fee === 0
         ? 'Setup fee waived.'
@@ -334,6 +384,7 @@ export class BillingService {
         idempotencyKey: `br-${this.mode}-checkout-v2-${a.customerId}-${a.checkoutGeneration}-${method}-${plan.profileId}-${plan.billingTier}`,
       });
 
+      if (plan.profileId === 'starter') requireStarterSession(session, a, method);
       if (claimContinuation && (!session.id || session.status !== 'open' || session.mode !== 'subscription' ||
           id(session.customer) !== a.customerId || session.currency !== 'usd' ||
           session.amount_total !== plan.expectedAmountCents ||
