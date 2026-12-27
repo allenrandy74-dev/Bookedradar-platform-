@@ -184,5 +184,5 @@ export async function startStarterAccounting({stores,billing,registry,trackWork,
   log({event:'starter.startup',ready:true,allowanceMs:LIMIT_MS});
   schedule(tick,15000).unref();
   void tick();
-  return {admit:args=>admitStarter({...args,pool,priceId,log})};
+  return {ready:true,admit:args=>admitStarter({...args,pool,priceId,log})};
 }

@@ -1,3 +1,4 @@
+import { startNotices } from "./src/starter/notices.js";
 import { startStarterAccounting } from "./src/starter/runtime.js";
 import { createSalesLine } from "./src/sales-line.js";
 import { discoverVoiceLine } from "./src/voice-line-discovery.js";
@@ -569,6 +570,12 @@ routes.post('/stripe/webhook', (req, res) => billing
 const starterAccounting = await startStarterAccounting({
   stores: postgresStores, billing, registry, trackWork, isDraining: () => callLifecycle.isDraining(),
   accountSid: TWILIO_ACCOUNT_SID, authToken: TWILIO_AUTH_TOKEN,
+});
+await startNotices({
+  meter: starterAccounting, pool: postgresStores?.pool, billing, registry, publicRoutes: routes,
+  limiter: createRateLimiter({ windowMs: 60_000, max: 20 }), trackWork,
+  isDraining: () => callLifecycle.isDraining(), apiKey: process.env.RESEND_API_KEY,
+  from: process.env.RESEND_FROM_EMAIL,
 });
 if (billing) app.use('/api/v1/billing', billing.api);
 if (billing?.continuation) {

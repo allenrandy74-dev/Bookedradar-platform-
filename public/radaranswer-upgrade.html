@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#07110d">
+  <title>Request RadarAnswer | BookedRadar</title>
+  <script src="./radaranswer-upgrade.js" defer></script>
+  <style>
+    :root { color-scheme:dark; --bg:#07110d; --text:#f4f8f5; --muted:#bbd0c3; --line:#315742; --lime:#9cff57; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:radial-gradient(ellipse at 70% 0,#16412b88,transparent 45%),var(--bg);
+      color:var(--text); font:1rem/1.5 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    main { width:min(100% - 2rem,39rem); margin:auto; padding:clamp(1.25rem,5vh,3.5rem) 0 2rem; overflow-wrap:anywhere; }
+    header { display:flex; gap:.55rem; align-items:center; font-weight:900; letter-spacing:-.045em;
+      font-size:1.25rem; margin-bottom:clamp(1.5rem,5vh,3rem); }
+    header svg { width:1.8rem; height:1.8rem; flex:none; }
+    h1,h2,p { margin:0; }
+    h1 { font-size:clamp(2rem,7.8vw,3.1rem); letter-spacing:-.055em; line-height:1.08; text-wrap:balance; }
+    h1 span, .next h2, .next strong { color:var(--lime); }
+    p { color:var(--muted); }
+    .lead { margin-top:.75rem; font-size:clamp(1rem,3vw,1.15rem); }
+    section { margin:1.35rem 0 1rem; border:1px solid var(--line); border-radius:1.3rem; background:linear-gradient(145deg,#142e21,#0b1913);
+      padding:clamp(1.05rem,4vw,1.65rem); box-shadow:0 1rem 3rem #0003; }
+    .plan { display:flex; align-items:baseline; gap:.35rem 1rem; flex-wrap:wrap; justify-content:space-between; }
+    h2 { font-size:1.16rem; letter-spacing:-.02em; }
+    .price { font-size:.95rem; }
+    strong { font-size:1.25rem; color:var(--text); }
+    .bar { margin:.45rem 0 .35rem; background:#284634; height:.55rem; border-radius:.5rem; }
+    .bar::before { content:""; display:block; height:100%; width:37.5%; border-radius:inherit; background:#9ab9a7; }
+    .next .bar::before { width:100%; background:linear-gradient(100deg,var(--lime),#64f2a0); }
+    .next { margin-top:1.2rem; }
+    .minutes { color:#d9e8df; font-size:.94rem; }
+    .details { font-size:.95rem; margin:0 0 1.15rem; }
+    button { width:100%; min-height:3.4rem; border:1px solid transparent; border-radius:.85rem; cursor:pointer;
+      font:inherit; font-weight:800; padding:.85rem 1rem; background:linear-gradient(135deg,var(--lime),#64f2a0); color:#09200f; }
+    button:hover:enabled { filter:brightness(1.08); }
+    button:disabled { cursor:default; background:#274938; color:#daebdf; }
+    :focus-visible { outline:3px solid #fff; outline-offset:4px; }
+    #status:not(:empty),noscript { display:block; margin:.8rem 0; padding:.8rem 1rem; border-radius:.75rem;
+      border:1px solid #44674f; background:#142c20; color:var(--text); }
+    .note,footer { font-size:.9rem; margin-top:.8rem; }
+    footer { border-top:1px solid var(--line); padding-top:.95rem; }
+    a { display:inline-block; max-width:100%; color:#baf9bc; text-underline-offset:.2em; padding:.35rem 0; }
+    @media (max-width:23rem) { .plan { gap:.1rem .5rem; } h2 { font-size:1.02rem; } .price { font-size:.86rem; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 64 64">
+      <path fill="#438138" d="M32 32L32 9A23 23 0 0 1 53.61 24.13Z"/>
+      <g stroke="#9cff57" stroke-width="4" fill="none">
+        <circle cx="32" cy="32" r="26"/>
+        <path opacity=".8" d="M32 5V59M5 32H59"/><path d="M32 32L53 24"/>
+      </g><circle fill="#9cff57" cx="41" cy="16" r="4"/>
+    </svg>
+    BOOKEDRADAR
+  </header>
+  <h1>Give your callers <span>125 more minutes.</span></h1>
+  <p class="lead">RadarAnswer includes 200 total voice minutes each month for $50 more than RadarStarter.</p>
+  <section aria-label="Monthly plan comparison">
+    <div>
+      <div class="plan"><h2>RadarStarter</h2><p class="price"><strong>$49</strong> / month</p></div>
+      <div class="bar" aria-hidden="true"></div>
+      <p class="minutes">75 voice minutes per month</p>
+    </div>
+    <div class="next">
+      <div class="plan"><h2>RadarAnswer</h2><p class="price"><strong>$99</strong> / month</p></div>
+      <div class="bar" aria-hidden="true"></div>
+      <p class="minutes">200 voice minutes per month</p>
+    </div>
+  </section>
+  <p class="details" id="terms">This request won’t change your plan or charge you. We’ll confirm the start date and any setup fee or prorated charge with you before you approve the upgrade.</p>
+  <button type="button" id="request" aria-describedby="terms" disabled hidden>Request RadarAnswer</button>
+  <p role="status" aria-live="polite" aria-atomic="true" id="status"></p>
+  <noscript>To request RadarAnswer, reply to your usage email or use the address below.</noscript>
+  <p class="note">Prefer to stay on RadarStarter? No action is needed. At 75 minutes, calls in progress can finish and new calls go to your agreed backup.</p>
+  <footer>
+    <p>Questions or trouble with your link? Email <a href="mailto:randy@bookedradar.com?subject=RadarAnswer%20upgrade%20request">randy@bookedradar.com</a>.</p>
+  </footer>
+</main>
+</body>
+</html>
