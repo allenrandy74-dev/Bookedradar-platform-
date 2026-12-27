@@ -1493,8 +1493,11 @@ async function attachSideband({
       message: "websocket_error",
     }));
   });
-  ws.on("close", (code) => {
-    if (starterCall) trackWork("starter_finalization", () => starterCall.close(code, fallbackStarted));
+  // Register this work before the history listener releases the lifecycle.
+  if (starterCall) ws.once("close", code => {
+    trackWork("starter_finalization", () => starterCall.close(code, fallbackStarted));
+  });
+  ws.on("close", () => {
     trackWork("call_finalization", async () => {
       await Promise.allSettled([...pendingSidebandWork]);
       const call = await state.getCall(callId);
