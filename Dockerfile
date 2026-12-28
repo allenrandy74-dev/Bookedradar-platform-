@@ -10,6 +10,15 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
 COPY . .
+# Verify the pinned extension before running it. A public source-only
+# build can still run the base app without the optional checkout.
+ARG RENDER_SERVICE_ID
+RUN if [ -e runtime-package/assemble.mjs ]; then \
+      echo 'd0d25aff6b3d2695b9f0ad4fed58ec942eaf35d41b2c1649da55dfb7dd9c3a09  runtime-package/assemble.mjs' | sha256sum -c - \
+      && node runtime-package/assemble.mjs; \
+    elif [ -n "$RENDER_SERVICE_ID" ]; then \
+      echo 'Required runtime package unavailable' >&2; exit 1; \
+    fi
 # Current repository source is authoritative. Do not replay historical preload
 # scripts during production builds; they can overwrite newer tested modules.
 RUN npm run check && npm test

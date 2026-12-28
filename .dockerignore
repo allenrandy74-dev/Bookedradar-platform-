@@ -8,3 +8,10 @@ backups
 restores
 **/*.brbackup
 website/dist
+**/.git
+.gitmodules
+runtime-package/*
+!runtime-package/assemble.mjs
+!runtime-package/mobile-api/
+!runtime-package/mobile-api/**
+runtime-package/**/.git
