@@ -8,5 +8,3 @@ backups
 restores
 **/*.brbackup
 website/dist
-**/.git
-.gitmodules

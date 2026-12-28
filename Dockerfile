@@ -10,16 +10,10 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
 COPY . .
-# Verify the pinned extension before running it. A public source-only
-# build can still run the base app without the optional checkout.
+# Source only, never a credential. Verify and assemble before running the host suite.
+ARG BR_RUNTIME_V1_BROTLI
 ARG RENDER_SERVICE_ID
-RUN if [ -e runtime-package/assemble.mjs ]; then \
-      echo 'd0d25aff6b3d2695b9f0ad4fed58ec942eaf35d41b2c1649da55dfb7dd9c3a09  runtime-package/assemble.mjs' | sha256sum -c - \
-      && node runtime-package/assemble.mjs; \
-    elif [ -n "$RENDER_SERVICE_ID" ]; then \
-      if [ -d runtime-package ]; then echo 'Checkout incomplete'; else echo 'Checkout absent'; fi; \
-      echo 'Required runtime package unavailable' >&2; exit 1; \
-    fi
+RUN node scripts/assemble-runtime.cjs
 # Current repository source is authoritative. Do not replay historical preload
 # scripts during production builds; they can overwrite newer tested modules.
 RUN npm run check && npm test
