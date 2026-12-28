@@ -17,6 +17,7 @@ RUN if [ -e runtime-package/assemble.mjs ]; then \
       echo 'd0d25aff6b3d2695b9f0ad4fed58ec942eaf35d41b2c1649da55dfb7dd9c3a09  runtime-package/assemble.mjs' | sha256sum -c - \
       && node runtime-package/assemble.mjs; \
     elif [ -n "$RENDER_SERVICE_ID" ]; then \
+      if [ -d runtime-package ]; then echo 'Checkout incomplete'; else echo 'Checkout absent'; fi; \
       echo 'Required runtime package unavailable' >&2; exit 1; \
     fi
 # Current repository source is authoritative. Do not replay historical preload
