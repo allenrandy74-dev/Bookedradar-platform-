@@ -5,7 +5,7 @@ const path = require("node:path");
 const {createHash} = require("node:crypto");
 const {brotliDecompressSync} = require("node:zlib");
 const {execFileSync} = require("node:child_process");
-const expected = "b1ffae667c4d47f1eff6011b795bb585dd32cf2f311b01bafab0d57ee69c1057";
+const expected = "ff05478a9a00d26103985c9fa7bd1d461d0590b6eb98e399d98c7f12da8d1ab3";
 const payload = process.env.BR_RUNTIME_V1_BROTLI;
 if (!payload && !process.env.RENDER_SERVICE_ID) process.exit(0);
 const check = ok => { if (!ok) throw Error("Invalid or missing release package"); };
