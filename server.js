@@ -1283,6 +1283,7 @@ async function attachSideband({
   let fallbackStarted = false;
   const greeting = createGreetingWatchdog({
     openingGreeting: sales?.openingGreeting,
+    assistantDisclosure: tenant?.policies?.assistantDisclosure === true,
     businessName: tenant.businessName, send: event => send(ws, event), log: voiceLog,
     fallback: sales ? endSilentSalesCall : () => trackSidebandWork("greeting_fallback", async () => {
       greetingTurns.release("greeting_fallback");

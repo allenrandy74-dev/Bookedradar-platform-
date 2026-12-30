@@ -157,7 +157,7 @@ p{margin:7px 0}dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap
 dl div{border:1px solid #c5d8d2;padding:16px;border-radius:12px;break-inside:avoid}
 dt{font-weight:650;font-size:.88em}dd{margin:0;color:#415b54;font-size:.86em}
 dd:first-of-type{color:#076748;font-size:1.65em;font-weight:750;letter-spacing:-.03em;margin:4px 0;overflow-wrap:anywhere}
-aside{margin:22px 0 16px;padding:12px 16px;border-left:4px solid #087b53;background:#eff8f3}
+.review{break-inside:avoid;padding-top:4px}.review p{font-size:.9em}.review b{display:inline-block;min-width:7em;border-bottom:1px solid #82a396}aside{margin:22px 0 16px;padding:12px 16px;border-left:4px solid #087b53;background:#eff8f3}
 footer,small{font-size:.8em;color:#415b54}footer{border-top:1px solid #cadad4;padding-top:8px}
 @media screen and (max-width:660px){dl{grid-template-columns:1fr}main{margin:0}}
 @page{margin:13mm}@media print{body{background:white;font-size:10pt}main{margin:0;padding:16px 0 0}dl div{padding:10px}h1{font-size:26pt}h2{margin:16px 0 6px}aside{margin:15px 0}}
@@ -176,6 +176,18 @@ ${tile('Estimated job value', money(r.estimate), r.estimate === null ? 'No relia
 ${tile('Confirmed revenue', money(r.confirmed), r.confirmed === null ? 'No reliable total available.' : `Revenue confirmations cover ${r.confirmations} of ${r.leads} ${requestLabel}. Payment remains unverified.`)}
 ${tile('Payments received', 'Unknown', 'Check paid invoices in your own records. This report has no payment receipts.')}
 </dl>
+<section class="review">
+<h2>Check the handoff</h2>
+<p>${r.withCallback === null ? 'Overlapping records need review before counting callback details.' :
+  r.leads === 0 ? 'No eligible requests to check yet.' :
+  `Service and callback details present on ${r.withCallback} of ${r.leads} ${requestLabel}. Missing either detail on ${r.leads - r.withCallback}. Check your call log for corrections and unanswered requests.`}</p>
+<p>A phone number in the note does not establish that the shop returned the call.</p>
+<h2>Office review · fill in from paid invoices</h2>
+<p>Group repeat callers by job. Exclude tests, unpaid work and jobs you already expected to win.</p>
+<p>Extra paid jobs <b>&nbsp;</b> &nbsp; Collected on those jobs $<b>&nbsp;</b> &nbsp; Direct costs $<b>&nbsp;</b></p>
+<p>Less answering costs for this period $<b>&nbsp;</b> &nbsp; Estimated extra contribution $<b>&nbsp;</b></p>
+<p>Subtract direct labor, materials, travel and answering costs from the amount collected. Use the same dates throughout.</p>
+</section>
 <aside><b>Before you decide</b><p>Compare these requests with your schedule and paid invoices. Count each job once and keep estimates separate from sales. Continuing requires your approval and a separate agreement.</p></aside>
 <footer>
 <p>Prepared ${stamp.format(r.now)}. Only retained pilot calls and their linked outcomes through this time are included. Marked tests and mixed test records are excluded. Unmarked records may include tests.</p>

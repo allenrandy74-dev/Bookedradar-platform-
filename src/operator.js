@@ -64,7 +64,11 @@ export function normalizeLead(input = {}, context = {}) {
 
 export function transferContact(context = {}) {
   const name = typeof context?.name === "string" ? context.name.trim() : "";
-  if (!/\p{L}/u.test(name) || /^(?:unknown|n\/?a|none|anonymous|unavailable|not (?:provided|collected|given)|declined|caller)$/i.test(name)) {
+  // Compare whole missing-name labels only. Keep the caller's spelling for the handoff.
+  const label = name.normalize("NFC").replace(/\s+/gu, " ").replace(/[.!?]+$/u, "").trim();
+  const missingEnglish = /^(?:unknown(?: caller)?|n\/?a|none|anonymous|unavailable|not (?:provided|collected|given)|declined|caller)$/iu;
+  const missingSpanish = /^(?:an[oó]nim[oa]|sin nombre|(?:nombre )?(?:desconocid[oa]|no (?:disponible|proporcionad[oa]|indicad[oa]|facilitad[oa])))$/iu;
+  if (!/\p{L}/u.test(name) || missingEnglish.test(label) || missingSpanish.test(label)) {
     return { ok: false, transferred: false, reason: "caller_name_required",
       message: "Use the name the caller gave, or ask only for their name and wait." };
   }

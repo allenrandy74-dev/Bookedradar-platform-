@@ -183,3 +183,16 @@ test('Owner Brief uses admin headers, never downloads a stale tenant response, a
   const current = nodes.pilotReport.onclick(); requests[2].resolve(response); await current;
   assert.deepEqual(clicks, ['BookedRadar-pilot-report.html']);
 });
+
+test('office review flags missing details and never infers a callback, payment or profit', async () => {
+  const d = records();
+  d.calls[0].leadSummary = { serviceType: 'Cooling' };
+  const { body } = await download(d);
+  assert.match(body, /Missing either detail on 1/);
+  assert.match(body, /does not establish that the shop returned/);
+  assert.match(body, /fill in from paid invoices/);
+  expectTile(body, 'Payments received', 'Unknown');
+  assert.doesNotMatch(body, /<script|<input|https?:|Cooling/);
+  d.calls[0].synthetic = true;
+  assert.match((await download(d)).body, /No eligible requests to check yet/);
+});

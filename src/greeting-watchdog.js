@@ -44,8 +44,11 @@ export function createGreetingTurnGuard({ send, log, turnDetection = CONVERSATIO
 }
 
 /** Observes SIP playback, not text generation or response.created. */
-export function createGreetingWatchdog({ send, businessName, openingGreeting, log, fallback,
+export function createGreetingWatchdog({ send, businessName, openingGreeting, assistantDisclosure = false, log, fallback,
   timeoutMs = 4000, schedule = setTimeout, cancel = clearTimeout, now = Date.now }) {
+  const greeting = openingGreeting || (assistantDisclosure === true
+    ? `Thank you for calling ${businessName}. I'm their virtual assistant. How can I help you today?`
+    : `Thank you for calling ${businessName}. How can I help you today?`);
   let timer, stopped = false, requested = false, retried = false, startedAt = now();
   let responseId = null;
   function arm() { timer = schedule(expire, timeoutMs); timer?.unref?.(); }
@@ -57,7 +60,7 @@ export function createGreetingWatchdog({ send, businessName, openingGreeting, lo
     send({ type: 'response.create', response: {
       output_modalities: ['audio'], tool_choice: 'none',
       metadata: { purpose: 'opening_greeting' },
-      instructions: `Say exactly: "${openingGreeting || `Thank you for calling ${businessName}. How can I help you today?`}" Then stop and listen.`,
+      instructions: `Say exactly: "${greeting}" Then stop and listen.`,
     }});
     arm();
   }
