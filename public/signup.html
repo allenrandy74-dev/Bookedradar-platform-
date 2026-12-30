@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Try a sample AI call for your trade, estimate the value of missed calls and request a free BookedRadar pilot.">
+  <meta name="description" content="Hear a sample call for your trade and request a free BookedRadar pilot. Paid plans start at $49/month for 75 voice minutes. No automatic billing.">
   <meta name="theme-color" content="#102541">
   <meta name="referrer" content="no-referrer">
   <title>Try your AI receptionist | BookedRadar</title>
@@ -43,7 +43,8 @@
             Try by phone
           </button>
         </div>
-        <p class="hint intro-note">Up to 14 days or 25 calls. No card or sales call required.</p>
+        <p class="hint intro-note">Up to 14 days or 25 real calls, whichever comes first. No card or sales call required.</p>
+        <p class="hint"><strong>Paid plans start at $49/month</strong> for 75 voice minutes. No automatic billing.</p>
       </div>
       <div class="player" aria-label="Sample conversation">
         <div class="player-top">
@@ -75,7 +76,7 @@
           <div id="ticket" hidden>
             <dl></dl>
             <small>Fictional example. Your team confirms any visit.</small>
-            <a class="link" id="note-cta" href="#pilot">Try this with my calls →</a>
+            <a class="link" id="note-cta" href="#pilot">Request a free pilot for my shop →</a>
           </div>
         </div>
       </div>
@@ -128,19 +129,19 @@
         <div class="faq">
           <details><summary>What if I already have a receptionist?</summary><p>Your team can keep taking calls first. We’ll check with you how to route calls when everyone is tied up or the office is closed.</p></details>
           <details><summary>Who decides what goes on my calendar?</summary><p>Your team does. The pilot collects the caller’s request and preferred timing. Your team confirms the appointment.</p></details>
-          <details><summary>When would I pay?</summary><p>BookedRadar charges no evaluation or provider fees for the agreed free pilot. Paid service requires a separate written agreement with the price and your approval.</p></details>
+          <details><summary>What does it cost after the pilot?</summary><p>The pilot stops when you reach 14 days or 25 real calls, whichever comes first. BookedRadar charges no evaluation or provider fees for the agreed free pilot.</p><p>If you want to continue, <strong>RadarStarter is $49/month for 75 voice minutes</strong>. We’ll confirm the full cost, including any setup fees, before you decide. Paid service requires a separate written agreement and your approval. <a href="https://www.bookedradar.com/pricing.html" target="_blank" rel="noopener noreferrer" aria-label="Compare plans and minutes (opens in a new tab)">Compare plans and minutes</a>.</p></details>
         </div>
         <a class="link" href="#pilot">Request a free pilot →</a>
       </div>
       <div class="card" id="pilot" aria-label="Pilot request">
         <div id="form-intro">
           <h2>Request a free pilot</h2>
-          <p>Get the caller’s name, job details and best time to call back. <a href="#demo">See a sample call</a></p>
-          <p>Up to <strong>14 days or 25 real calls</strong>, whichever comes first. No card or automatic subscription.</p>
-          <p class="help" id="email-option">Got our email? Reply <strong>PILOT</strong> or <a id="request-email" href="mailto:randy@bookedradar.com?subject=BookedRadar%20pilot%20request&amp;body=PILOT">email Randy</a>.</p>
+          <p>Up to <strong>14 days or 25 real calls</strong>, whichever comes first. No card or automatic billing.</p>
+          <p>If you choose to continue, <strong>RadarStarter is $49/month</strong> for 75 voice minutes. <a href="https://www.bookedradar.com/pricing.html" target="_blank" rel="noopener noreferrer" aria-label="Compare plans (opens in a new tab)">Compare plans</a></p>
         </div>
-    <noscript><p>Use the email option above, or turn on JavaScript for the form.</p></noscript>
+    <noscript><p>Email your name and business using the link below, or turn on JavaScript to use the form.</p></noscript>
     <form id="pilot-request" hidden>
+      <p class="fine">Start with your name, business and email. We’ll only call if you ask.</p>
       <label>Your name<input name="name" pattern=".*\S.*" autocomplete="name" maxlength="120" required></label>
       <label>Business name<input name="business" pattern=".*\S.*" autocomplete="organization" maxlength="160" required></label>
       <label>Email address<input name="email" type="email" pattern=".+@.+\..+" title="Enter an email address with a domain such as shop.example" autocomplete="email" maxlength="254" required></label>
@@ -175,6 +176,7 @@
       <p class="fine">For qualified shops, subject to capacity. We agree on coverage and test with you. You approve the setup before we take any live calls.</p>
       <p class="fine">By submitting, you ask BookedRadar to review your request and follow up by the method you chose. We use Wix CRM to manage your request. <a href="https://www.bookedradar.com/privacy.html">Privacy</a> · <a href="https://www.bookedradar.com/terms.html">Pilot terms</a></p>
     </form>
+    <p class="help" id="email-option">Prefer email? <a id="request-email" href="mailto:randy@bookedradar.com?subject=BookedRadar%20pilot%20request&amp;body=PILOT">Send Randy a pilot request</a>. <a href="#demo">Hear a sample call</a>.</p>
     <section class="success" id="success" tabindex="-1" hidden>
       <h2>Request received.</h2>
       <p id="confirmation"></p>
