@@ -5,12 +5,14 @@ import vm from "node:vm";
 
 const script = await fs.readFile(new URL("../public/pilot-signup.js", import.meta.url), "utf8");
 function page(response = async () => Response.json({ ok: true }, { status: 201 }), timers = { setTimeout, clearTimeout }, search = "", navigator = {}) {
-  const window = { dataLayer: [], navigator };
+  const window = { dataLayer: [], navigator, addEventListener(type, handler) { this[type] = handler; } };
   const fields = new Map();
-  for (const id of ["pilot-request", "contact-preference", "phone-field", "phone", "submit-request", "status", "success", "confirmation", "ad-choice", "ad-no", "ad-yes", "ad-choice-status"]) {
-    fields.set(id, { value: "", hidden: false, disabled: false, required: false, textContent: "", listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; }, focus() { this.focused = true; } });
+  for (const id of ["pilot-request", "contact-preference", "email-choice", "email-field", "pilot-email", "phone-field", "phone", "submit-request", "status", "success", "confirmation", "ad-choice", "ad-no", "ad-yes", "ad-choice-status"]) {
+    fields.set(id, { value: "", hidden: false, disabled: false, required: false, textContent: "", listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; }, focus() { this.focused = true; }, setCustomValidity(msg) { this.error = msg; }, reportValidity() { this.reported = true; return !this.error; } });
   }
-  fields.get("contact-preference").value = "email";
+  fields.get("contact-preference").checked = false;
+  fields.get("email-choice").checked = true;
+  fields.get("pilot-email").value = "synthetic@example.com";
   fields.get("ad-choice").hidden = true;
   fields.get("success").hidden = true;
   fields.get("success").dataset = {};
@@ -20,13 +22,14 @@ function page(response = async () => Response.json({ ok: true }, { status: 201 }
   const requests = [];
   class FormData {
     entries() {
-      const data = { name: "Synthetic", business: "Synthetic HVAC", email: "synthetic@example.com", contactPreference: fields.get("contact-preference").value };
+      const data = { name: "Synthetic", business: "Synthetic HVAC", contactPreference: fields.get("contact-preference").checked ? "phone" : "email" };
+      if (!fields.get("pilot-email").disabled) data.email = fields.get("pilot-email").value;
       if (!fields.get("phone").disabled) data.phone = fields.get("phone").value;
       return Object.entries(data);
     }
   }
   vm.runInNewContext(script, { window, location: { search, pathname: "/dashboard/signup.html", origin: "https://example.invalid", hash: "" }, URLSearchParams, AbortController, ...timers, document: { getElementById: id => fields.get(id) }, FormData, fetch: async (_url, options) => { requests.push(JSON.parse(options.body)); return response(options); } });
-  return { fields, heading, requests, events: window.dataLayer, choose(value) { fields.get("contact-preference").value = value; fields.get("contact-preference").listeners.change(); }, submit() { return fields.get("pilot-request").listeners.submit({ preventDefault() {} }); } };
+  return { fields, heading, requests, events: window.dataLayer, choose(value) { fields.get("contact-preference").checked = value === "phone"; fields.get("email-choice").checked = value === "email"; fields.get(value === "phone" ? "contact-preference" : "email-choice").listeners.change(); }, submit() { return fields.get("pilot-request").listeners.submit({ preventDefault() {} }); } };
 }
 
 test("online signup submits email-only without a hidden phone and focuses confirmation", async () => {
@@ -56,6 +59,9 @@ test("phone choice reaches the submitted request and matching confirmation", asy
   p.choose("phone");
   p.fields.get("phone").value = "+14095550100";
   await p.submit();
+  assert.equal(p.fields.get("email-field").hidden, true);
+  assert.equal(p.fields.get("pilot-email").required, false);
+  assert.equal("email" in p.requests[0], false);
   assert.equal(p.requests[0].phone, "+14095550100");
   assert.match(p.fields.get("confirmation").textContent, /asked for a phone call/);
 });
@@ -251,4 +257,31 @@ test("supported clicks may opt in only after receipt and a changed privacy signa
     assert.equal(p.events.length, 1);
     assert.equal(p.fields.get("success").hidden, false);
   }
+});
+
+test("switching back to email restores the typed address and omits the phone", async () => {
+  const p = page();
+  p.fields.get("pilot-email").value = "office@example.com";
+  p.choose("phone");
+  p.fields.get("phone").value = "555-0100";
+  p.choose("email");
+  assert.equal(p.fields.get("pilot-email").required, true);
+  assert.equal(p.fields.get("email-field").hidden, false);
+  await p.submit();
+  assert.equal(p.requests[0].email, "office@example.com");
+  assert.equal("phone" in p.requests[0], false);
+});
+
+test("a punctuation-only callback cannot submit and the corrected number can", async () => {
+  const p = page();
+  p.choose("phone");
+  p.fields.get("phone").value = "( ) -----";
+  await p.submit();
+  assert.ok(p.fields.get("phone").error);
+  assert.equal(p.requests.length, 0);
+  p.fields.get("phone").value = "(409) 555-0100";
+  p.fields.get("phone").listeners.input();
+  await p.submit();
+  assert.equal(p.requests.length, 1);
+  assert.equal("email" in p.requests[0], false);
 });

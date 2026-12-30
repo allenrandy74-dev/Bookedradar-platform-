@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#102541">
   <meta name="referrer" content="no-referrer">
   <title>Try your AI receptionist | BookedRadar</title>
-  <link rel="stylesheet" href="sales.css">
+  <link rel="stylesheet" href="sales.css?v=20261230quick2">
 </head>
 <body>
 <a class="skip" href="#pilot">Skip to the pilot form</a>
@@ -43,7 +43,7 @@
             Try by phone
           </button>
         </div>
-        <p class="hint intro-note">Up to 14 days or 25 real calls, whichever comes first. No card or sales call required.</p>
+        <p class="hint intro-note">Just your first name, business and email or phone. No card or sales call required. Up to 14 days or 25 real calls, whichever comes first.</p>
         <p class="hint"><strong>Paid plans start at $49/month</strong> for 75 voice minutes. No automatic billing.</p>
       </div>
       <div class="player" aria-label="Sample conversation">
@@ -133,25 +133,28 @@
         </div>
         <a class="link" href="#pilot">Request a free pilot →</a>
       </div>
-      <div class="card" id="pilot" aria-label="Pilot request">
+      <div class="card" id="pilot" tabindex="-1" aria-label="Pilot request">
         <div id="form-intro">
           <h2>Request a free pilot</h2>
           <p>Up to <strong>14 days or 25 real calls</strong>, whichever comes first. No card or automatic billing.</p>
-          <p>If you choose to continue, <strong>RadarStarter is $49/month</strong> for 75 voice minutes. <a href="https://www.bookedradar.com/pricing.html" target="_blank" rel="noopener noreferrer" aria-label="Compare plans (opens in a new tab)">Compare plans</a></p>
+          <p>After the pilot, <strong>RadarStarter is $49/month</strong> for 75 voice minutes if you continue. <a href="https://www.bookedradar.com/pricing.html" target="_blank" rel="noopener noreferrer" aria-label="Compare plans (opens in a new tab)">Compare plans</a></p>
         </div>
     <noscript><p>Email your name and business using the link below, or turn on JavaScript to use the form.</p></noscript>
     <form id="pilot-request" hidden>
-      <p class="fine">Start with your name, business and email. We’ll only call if you ask.</p>
-      <label>Your name<input name="name" pattern=".*\S.*" autocomplete="name" maxlength="120" required></label>
-      <label>Business name<input name="business" pattern=".*\S.*" autocomplete="organization" maxlength="160" required></label>
-      <label>Email address<input name="email" type="email" pattern=".+@.+\..+" title="Enter an email address with a domain such as shop.example" autocomplete="email" maxlength="254" required></label>
-      <label>How should we follow up?
-        <select name="contactPreference" id="contact-preference">
-          <option value="email">Email only — no sales call</option>
-          <option value="phone">I’d prefer a phone call</option>
-        </select>
-      </label>
-      <label id="phone-field" hidden>Phone number<input name="phone" id="phone" type="tel" pattern="[+\(\)0-9 .\-]{7,40}" title="Enter a phone number with area code" autocomplete="tel" maxlength="40" disabled><span class="hint">Only needed when you ask us to call.</span></label>
+      <div class="quick-names">
+        <label>First name<input name="name" pattern=".*\S.*" autocomplete="given-name" autocapitalize="words" maxlength="120" enterkeyhint="next" required></label>
+        <label>Business name<input name="business" pattern=".*\S.*" autocomplete="organization" autocapitalize="words" maxlength="160" enterkeyhint="next" required></label>
+      </div>
+      <fieldset class="quick-reply">
+        <legend>How should we reach you?</legend>
+        <div>
+          <label><input type="radio" id="email-choice" name="contactPreference" value="email" checked>Email only</label>
+          <label><input type="radio" id="contact-preference" name="contactPreference" value="phone">Call me</label>
+        </div>
+      </fieldset>
+      <label id="email-field">Email address<input name="email" id="pilot-email" type="email" pattern=".+@.+\..+" title="Enter an email address such as name@company.com" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" enterkeyhint="done" maxlength="254" required></label>
+      <label id="phone-field" hidden>Phone number with area code<input name="phone" id="phone" type="tel" pattern="[+\(\)0-9 .\-]{7,40}" title="Enter a phone number with area code" autocomplete="tel" inputmode="tel" enterkeyhint="done" maxlength="40" disabled></label>
+      <details class="quick-options"><summary><span id="detail-label">Add business details</span> (optional)</summary>
       <div id="coverage-choice" role="group" aria-labelledby="coverage-label" hidden>
         <span id="coverage-label">When do you miss calls? <span class="optional-text">Optional</span></span>
         <div class="coverage-options">
@@ -160,7 +163,7 @@
         </div>
         <input type="hidden" name="pilotCoverage" disabled>
       </div>
-      <details><summary><span id="detail-label">Add business details</span> (optional)</summary><div class="optional">
+      <div class="optional">
         <label>Your trade<select name="trade"><option value="">Choose later</option><option>HVAC</option><option>Plumbing</option><option>Electrical</option><option>Roofing</option><option>Multi-Trade Home Services</option><option>Other</option></select></label>
         <label>Service area<input name="serviceArea" maxlength="500" placeholder="Cities, counties or ZIP codes you serve"></label>
         <label>Business hours<input name="businessHours" maxlength="500" placeholder="For example: weekdays 8–5, emergency service after hours"></label>
@@ -168,15 +171,15 @@
         <label>How do you handle missed or after-hours calls now?<textarea name="currentWorkflow" maxlength="1200" placeholder="For example: voicemail, an answering service or the owner's phone."></textarea></label>
         <label>Business website<input name="website" maxlength="300" placeholder="Your public business website (optional)"></label>
         <label>What would you like help with?<textarea name="goal" maxlength="1200" placeholder="For example: calls while everyone is on a job."></textarea></label>
-        <p class="hint">You can leave these blank and share them by email later. Please do not include passwords, payment details or customer information. We confirm coverage and business rules with you before activation.</p>
+        <p class="hint">You can leave these blank and share them later. Please do not include passwords, payment details or customer information. We confirm coverage and business rules with you before activation.</p>
       </div></details>
       <input class="hp" name="company_url" tabindex="-1" autocomplete="off" aria-hidden="true">
       <button class="button blue" id="submit-request" type="submit">Request my free pilot</button>
-      <div class="status" id="status" role="status" aria-live="polite"></div>
-      <p class="fine">For qualified shops, subject to capacity. We agree on coverage and test with you. You approve the setup before we take any live calls.</p>
-      <p class="fine">By submitting, you ask BookedRadar to review your request and follow up by the method you chose. We use Wix CRM to manage your request. <a href="https://www.bookedradar.com/privacy.html">Privacy</a> · <a href="https://www.bookedradar.com/terms.html">Pilot terms</a></p>
+      <div class="status" id="status" tabindex="-1" role="status" aria-live="polite"></div>
+      <p class="fine">Subject to fit and availability. You test and approve before we take any live calls.</p>
+      <p class="fine">We use Wix CRM to review your request and follow up as you chose. <a href="https://www.bookedradar.com/privacy.html" target="_blank" rel="noopener noreferrer">Privacy</a> · <a href="https://www.bookedradar.com/terms.html" target="_blank" rel="noopener noreferrer">Pilot terms</a></p>
     </form>
-    <p class="help" id="email-option">Prefer email? <a id="request-email" href="mailto:randy@bookedradar.com?subject=BookedRadar%20pilot%20request&amp;body=PILOT">Send Randy a pilot request</a>. <a href="#demo">Hear a sample call</a>.</p>
+    <p class="help" id="email-option">Prefer your email app? <a id="request-email" href="mailto:randy@bookedradar.com?subject=BookedRadar%20pilot%20request&amp;body=PILOT">Send Randy a pilot request</a>. <a href="#demo">Hear a sample call</a>.</p>
     <section class="success" id="success" tabindex="-1" hidden>
       <h2>Request received.</h2>
       <p id="confirmation"></p>
@@ -185,7 +188,7 @@
     </section>
     <div id="offer-setup" hidden>
       <strong>You’re done for now.</strong>
-      <p>Want to save a few emails? Share your hours and call instructions now, or wait until we get in touch.</p>
+      <p>You can wait for us to get in touch. Optional setup asks for an email address, your hours and call instructions.</p>
       <button class="button blue" type="button" id="setup-open" hidden>Continue to setup</button>
     </div>
     <p class="help" id="receipt-help">Questions about your request? <a href="mailto:randy@bookedradar.com?subject=Question%20about%20my%20request">Email Randy</a>.</p>
@@ -248,7 +251,7 @@
   </section>
 </main>
 <footer><div class="wrap"><span>BookedRadar LLC</span><a href="https://www.bookedradar.com/privacy.html">Privacy</a><a href="https://www.bookedradar.com/terms.html">Terms</a><a href="mailto:randy@bookedradar.com">Email Randy</a></div></footer>
-<script src="pilot-signup.js"></script>
+<script src="pilot-signup.js?v=20261230quick2"></script>
 <script type="module" src="sales.js"></script>
 </body>
 </html>

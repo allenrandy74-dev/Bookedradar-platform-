@@ -1,5 +1,8 @@
 const form = document.getElementById("pilot-request");
 const preference = document.getElementById("contact-preference");
+const emailChoice = document.getElementById("email-choice");
+const emailField = document.getElementById("email-field");
+const pilotEmail = document.getElementById("pilot-email");
 const phoneField = document.getElementById("phone-field");
 const phone = document.getElementById("phone");
 const submit = document.getElementById("submit-request");
@@ -102,6 +105,7 @@ function offerMeasurement(destination) {
 // A generic failure (even another 400) cannot prove that no write occurred.
 const corrections = new Map([
   ["name_business_required", ["name", "Enter your name and business name."]],
+  ["email_or_phone_required", ["contact", "Enter the contact detail you selected."]],
   ["invalid_email", ["email", "Check your email address and try again."]],
   ["email_required_for_email_followup", ["email", "Enter your email address."]],
   ["invalid_phone", ["phone", "Check your phone number or choose email only."]],
@@ -141,23 +145,38 @@ async function sendRequest(body) {
 }
 
 function updateContactChoice() {
-  const wantsCall = preference.value === "phone";
+  // Disabled controls are omitted from both the request and optional setup.
+  const wantsCall = preference.checked;
+  emailField.hidden = wantsCall;
+  pilotEmail.disabled = wantsCall;
+  pilotEmail.required = !wantsCall;
   phoneField.hidden = !wantsCall;
   phone.disabled = !wantsCall;
   phone.required = wantsCall;
+  phone.setCustomValidity("");
 }
 preference.addEventListener("change", updateContactChoice);
+emailChoice.addEventListener("change", updateContactChoice);
+window.addEventListener("pageshow", updateContactChoice);
+phone.addEventListener("input", () => phone.setCustomValidity(""));
 updateContactChoice();
 // Keep personal details out of a default GET submission if JavaScript fails.
 form.hidden = false;
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (received || sending || receiptUncertain || !form.reportValidity()) return;
+  if (received || sending || receiptUncertain) return;
+  updateContactChoice();
+  if (!form.reportValidity()) return;
+  if (preference.checked && !/^\d{7,15}$/.test(phone.value.replace(/\D/g, ""))) {
+    phone.setCustomValidity("Enter your phone number with area code.");
+    phone.reportValidity();
+    return;
+  }
   const attribution = campaignAttribution();
   const body = { ...Object.fromEntries(new FormData(form).entries()), ...attribution };
   const serialized = JSON.stringify(body);
-  if (serialized === rejectedBody) return;
+  if (serialized === rejectedBody) { status.focus(); return; }
   sending = true;
   submit.disabled = true;
   submit.textContent = "Sending your request…";
@@ -168,7 +187,8 @@ form.addEventListener("submit", async (event) => {
       rejectedBody = serialized;
       const [field, message] = correction;
       status.textContent = message;
-      const input = form.elements[field === "name" && body.name.trim() ? "business" : field];
+      const input = field === "contact" ? (preference.checked ? phone : pilotEmail)
+        : form.elements[field === "name" && body.name.trim() ? "business" : field];
       (input.disabled ? preference : input).focus();
       return;
     }
@@ -188,6 +208,7 @@ form.addEventListener("submit", async (event) => {
     // Never offer another write while receipt of this request is unknown.
     receiptUncertain = true;
     status.textContent = "We couldn’t confirm your request. Your request may have been received. Your details are still here. Online resubmission is paused. Please email randy@bookedradar.com for help; don’t submit repeatedly.";
+    status.focus();
   } finally {
     sending = false;
     submit.disabled = receiptUncertain;

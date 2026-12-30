@@ -268,3 +268,31 @@ footer span{margin-right:auto;font-weight:680;color:var(--ink)}
  .scenario{flex-basis:0}
 }
 @media(prefers-reduced-motion:reduce){.playing .wave i{animation:none}.button{transition:none}}
+
+/* Compact pilot request. Keep the separate setup form unchanged. */
+#pilot-request{grid-template-columns:minmax(0,1fr)}
+#pilot .quick-names{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:12px}
+#pilot .quick-names label,#pilot-request>label{min-width:0}
+#pilot .quick-reply{display:block;padding:0;border:0;border-radius:0}
+#pilot .quick-reply legend{padding:0;font-size:.93rem;font-weight:630}
+#pilot .quick-reply div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:5px}
+#pilot .quick-reply label{
+  display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;
+  border-radius:9px;border:1px solid #94abc5;background:#fff;cursor:pointer;padding:7px 4px;
+}
+#pilot .quick-reply label:has(:checked){color:#0e49b3;background:#e6efff;border-color:var(--blue)}
+#pilot .quick-reply label:focus-within{outline:2px solid var(--blue);outline-offset:2px}
+#pilot .quick-reply input{flex:none;width:17px;height:17px;min-height:0;margin:0;padding:0}
+#pilot .quick-options summary{padding:10px 0;min-height:44px}
+#pilot .quick-options[open] summary{margin-bottom:8px}
+#pilot .quick-options{min-width:0}
+#pilot:focus{outline:none}
+#pilot:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(max-width:490px){
+  #pilot .quick-names{grid-template-columns:minmax(0,1fr);gap:10px}
+  #pilot .quick-reply label{font-size:.88rem;gap:6px}
+}
+@media(max-width:345px){
+  #pilot{padding:14px}
+  #pilot .quick-reply label{font-size:.82rem}
+}
